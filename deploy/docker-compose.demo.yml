@@ -1,0 +1,12 @@
+# Demo mode only (no Docker socket needed): docker compose -f deploy/docker-compose.demo.yml up
+services:
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - "7070:7070"
+    environment:
+      KOOZLE_DEMO: "true"
+      KOOZLE_DOCKER: "false"

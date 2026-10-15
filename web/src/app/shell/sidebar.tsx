@@ -138,10 +138,10 @@ function ContainerTree({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" className="h-7 text-xs" aria-label="Filter containers" />
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" role="tree" aria-label="Containers">
+      <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Containers">
         {visible.length === 0 && <p className="px-2 py-2 text-xs text-fg-subtle">{filter ? "No matches" : "No containers running"}</p>}
         {groups.map(([group, items]) => (
-          <div key={group} role="group" aria-label={group}>
+          <div key={group}>
             <button
               onClick={() => setClosed((s) => ({ ...s, [group]: !s[group] }))}
               className="flex h-7 w-full items-center gap-1 rounded-md px-1 text-xs text-fg-muted hover:text-fg"
@@ -151,13 +151,13 @@ function ContainerTree({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
               <span className="truncate font-medium">{group}</span>
               <span className="ml-auto tabular text-2xs text-fg-subtle">{items.length}</span>
             </button>
-            {!closed[group] &&
-              items.map((c) => {
+            {!closed[group] && (
+              <ul aria-label={`${group} containers`}>
+                {items.map((c) => {
                 const rate = perSource[String(c.sourceId)] ?? 0;
                 return (
+                  <li key={c.sourceId}>
                   <button
-                    key={c.sourceId}
-                    role="treeitem"
                     onClick={() => open(c.name)}
                     className="group flex h-7 w-full items-center gap-2 rounded-md pl-6 pr-2 text-left text-xs hover:bg-surface-2"
                     title={`${c.name} — ${c.image}`}
@@ -166,11 +166,14 @@ function ContainerTree({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
                     <ContainerTag name={c.name} className="min-w-0 flex-1" />
                     <span className="tabular text-2xs text-fg-subtle">{rate > 0 ? `${formatRate(rate)}/s` : ""}</span>
                   </button>
+                  </li>
                 );
               })}
+              </ul>
+            )}
           </div>
         ))}
-      </div>
+      </nav>
     </div>
   );
 }

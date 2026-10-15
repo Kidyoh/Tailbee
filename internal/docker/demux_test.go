@@ -3,6 +3,7 @@ package docker
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -84,5 +85,41 @@ func TestSplitTimestamp(t *testing.T) {
 	}
 	if _, _, ok := SplitTimestamp([]byte("no timestamp here")); ok {
 		t.Fatal("expected no timestamp")
+	}
+}
+
+type chunkReader struct{ chunks [][]byte }
+
+func (c *chunkReader) Read(b []byte) (int, error) {
+	if len(c.chunks) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(b, c.chunks[0])
+	c.chunks = c.chunks[1:]
+	return n, nil
+}
+
+func TestPacedReaderOnlyDelaysSmallReads(t *testing.T) {
+	var slept []time.Duration
+	p := &PacedReader{
+		R:        &chunkReader{chunks: [][]byte{[]byte("a"), []byte("b"), bytes.Repeat([]byte("x"), 8192), []byte("c")}},
+		Interval: 25 * time.Millisecond,
+		sleep:    func(d time.Duration) { slept = append(slept, d) },
+	}
+	buf := make([]byte, 16384)
+	for {
+		if _, err := p.Read(buf); err != nil {
+			break
+		}
+	}
+	// first read: no wait; after "a": wait; after "b": wait; after the 8KB read: no wait;
+	// after "c": wait before hitting EOF.
+	if len(slept) != 3 {
+		t.Fatalf("slept %d times: %v", len(slept), slept)
+	}
+	for _, d := range slept {
+		if d <= 0 || d > 25*time.Millisecond {
+			t.Fatalf("bad sleep %v", d)
+		}
 	}
 }

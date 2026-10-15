@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kidyoh/koozle/internal/ingest"
@@ -29,6 +32,10 @@ type compiled struct {
 	args  []any
 	empty bool // a positive source filter matched nothing: no results possible
 	regex []query.Regex
+	// match is the positive FTS5 expression, kept out of where so searches can drive the
+	// query from the full-text index (streaming newest-first) instead of materialising
+	// every match.
+	match string
 }
 
 func (c *compiled) add(cond string, args ...any) {
@@ -41,6 +48,14 @@ func (c *compiled) clause() string {
 		return "1"
 	}
 	return strings.Join(c.where, " AND ")
+}
+
+// fullClause is clause plus the full-text condition, for aggregate queries.
+func (c *compiled) fullClause() (string, []any) {
+	if c.match == "" {
+		return c.clause(), c.args
+	}
+	return c.clause() + " AND l.id IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH ?)", append(append([]any{}, c.args...), c.match)
 }
 
 func placeholders(n int) string {
@@ -72,6 +87,7 @@ func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
 		return c
 	}
 	sources := s.Sources()
+	var prefilters []string
 	for i := range q.Filters {
 		f := &q.Filters[i]
 		switch {
@@ -130,10 +146,16 @@ func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
 			expr := fmt.Sprintf(`json_extract(l.fields, '$."%s"')`, strings.ReplaceAll(strings.ReplaceAll(f.Field, `'`, `''`), `"`, `\"`))
 			cond, args := valueCond(expr, f)
 			c.addNegatable(cond, f.Negate, args...)
+			if !f.Negate {
+				if pre := fieldPrefilter(f); pre != "" {
+					prefilters = append(prefilters, pre)
+				}
+			}
 		}
 	}
 
-	var pos, neg []string
+	pos := prefilters
+	var neg []string
 	for _, t := range q.Text {
 		term := ftsTerm(t)
 		if term == "" {
@@ -146,7 +168,7 @@ func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
 		}
 	}
 	if len(pos) > 0 {
-		c.add("l.id IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH ?)", strings.Join(pos, " AND "))
+		c.match = strings.Join(pos, " AND ")
 	}
 	if len(neg) > 0 {
 		c.add("l.id NOT IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH ?)", strings.Join(neg, " OR "))
@@ -180,6 +202,28 @@ func valueCond(expr string, f *query.Filter) (string, []any) {
 		}
 	}
 	return "(" + strings.Join(parts, " OR ") + ")", args
+}
+
+var plainValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]+$`)
+
+// fieldPrefilter returns an FTS5 expression every line matching an equality field filter
+// must satisfy: the value occurs in the raw line. It lets rare field values be found via the
+// full-text index instead of a scan. Returns "" when the values can't be expressed safely.
+func fieldPrefilter(f *query.Filter) string {
+	if f.Cmp != query.CmpEq || len(f.Values) == 0 {
+		return ""
+	}
+	terms := make([]string, 0, len(f.Values))
+	for _, v := range f.Values {
+		if !plainValueRe.MatchString(v) || !hasWordChar(v) {
+			return ""
+		}
+		terms = append(terms, `"`+v+`"`)
+	}
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	return "(" + strings.Join(terms, " OR ") + ")"
 }
 
 // globEscape escapes GLOB metacharacters except '*'.
@@ -255,19 +299,43 @@ func (s *Store) Search(ctx context.Context, req storage.SearchRequest) (*storage
 	// Fetch one extra row to know whether another page exists.
 	want := limit + 1
 	for _, sh := range s.shardsDesc(from, to) {
+		if c.match != "" && cursor != nil {
+			// Text search pages by ID within a day shard; IDs are not ordered across shards
+			// (backfilled lines get new IDs), so the cursor only applies to its own shard.
+			cday := dayStart(time.Unix(0, cursor.TS))
+			if sh.day.After(cday) {
+				continue
+			}
+			if sh.day.Before(cday) {
+				cursor = nil
+			}
+		}
 		for len(res.Entries) < want {
 			pageSize := want - len(res.Entries)
 			if len(c.regex) > 0 {
 				pageSize = regexPageSize
 			}
 			where, args := c.clause(), append([]any{}, c.args...)
-			if cursor != nil {
-				where += " AND (l.ts < ? OR (l.ts = ? AND l.id < ?))"
-				args = append(args, cursor.TS, cursor.TS, cursor.ID)
+			var sqlText string
+			if c.match != "" {
+				// Text search: walk the FTS index by rowid (ingest order, newest first) and stop
+				// at the page size. IDs follow ingest order, so this is newest-first in practice.
+				if cursor != nil {
+					where += " AND l.id < ?"
+					args = append(args, cursor.ID)
+				}
+				args = append([]any{c.match}, append(args, pageSize)...)
+				sqlText = "SELECT " + selectCols + " FROM logs_fts JOIN logs l ON l.id = logs_fts.rowid WHERE logs_fts MATCH ? AND " + where +
+					" ORDER BY logs_fts.rowid DESC LIMIT ?"
+			} else {
+				if cursor != nil {
+					where += " AND (l.ts < ? OR (l.ts = ? AND l.id < ?))"
+					args = append(args, cursor.TS, cursor.TS, cursor.ID)
+				}
+				args = append(args, pageSize)
+				sqlText = "SELECT " + selectCols + " FROM logs l WHERE " + where + " ORDER BY l.ts DESC, l.id DESC LIMIT ?"
 			}
-			args = append(args, pageSize)
-			rows, err := sh.db.QueryContext(ctx,
-				"SELECT "+selectCols+" FROM logs l WHERE "+where+" ORDER BY l.ts DESC, l.id DESC LIMIT ?", args...)
+			rows, err := sh.db.QueryContext(ctx, sqlText, args...)
 			if err != nil {
 				return nil, fmt.Errorf("search: %w", err)
 			}
@@ -484,8 +552,14 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		where := strings.ReplaceAll(c.clause(), "l.source_id", "source_id")
 		where = strings.ReplaceAll(where, "l.level", "level")
 		stepSec := int64(step / time.Second)
-		args := append([]any{from.Unix(), stepSec, rangeFrom.Unix(), to.Unix()}, c.args...)
-		rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM rollups
+		table, lower := "rollups", rangeFrom.Unix()
+		if step >= time.Hour && step%time.Hour == 0 {
+			// Hour rollups are ~60x smaller; the first bucket may include up to an hour
+			// before rangeFrom.
+			table, lower = "rollups_hourly", rangeFrom.Truncate(time.Hour).Unix()
+		}
+		args := append([]any{from.Unix(), stepSec, lower, to.Unix()}, c.args...)
+		rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM `+table+`
 			WHERE bucket >= ? AND bucket < ? AND `+where+` GROUP BY 1, 2, 3`, args...)
 		if err != nil {
 			return nil, fmt.Errorf("histogram rollups: %w", err)
@@ -506,25 +580,49 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 	if len(c.regex) > 0 {
 		return s.histogramScan(ctx, req.Query, rangeFrom, to, h, add, keyOf)
 	}
+	// Day shards are independent databases, so scan them in parallel.
+	where, whereArgs := c.fullClause()
+	var (
+		mu       sync.Mutex
+		wg       sync.WaitGroup
+		firstErr error
+		sem      = make(chan struct{}, runtime.GOMAXPROCS(0))
+	)
 	for _, sh := range s.shardsDesc(rangeFrom, to) {
-		args := append([]any{from.UnixNano(), int64(step)}, c.args...)
-		rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM logs l WHERE `+c.clause()+` GROUP BY 1, 2, 3`, args...)
-		if err != nil {
-			return nil, fmt.Errorf("histogram: %w", err)
-		}
-		for rows.Next() {
-			var b, src, cnt int64
-			var level int
-			if err := rows.Scan(&b, &level, &src, &cnt); err != nil {
-				rows.Close()
-				return nil, err
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(sh *shard) {
+			defer func() { <-sem; wg.Done() }()
+			args := append([]any{from.UnixNano(), int64(step)}, whereArgs...)
+			rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM logs l WHERE `+where+` GROUP BY 1, 2, 3`, args...)
+			if err == nil {
+				defer rows.Close()
+				for rows.Next() {
+					var b, src, cnt int64
+					var level int
+					if err = rows.Scan(&b, &level, &src, &cnt); err != nil {
+						break
+					}
+					mu.Lock()
+					add(int(b), keyOf(level, src), cnt)
+					mu.Unlock()
+				}
+				if err == nil {
+					err = rows.Err()
+				}
 			}
-			add(int(b), keyOf(level, src), cnt)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
+			if err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = fmt.Errorf("histogram: %w", err)
+				}
+				mu.Unlock()
+			}
+		}(sh)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	return h, nil
 }

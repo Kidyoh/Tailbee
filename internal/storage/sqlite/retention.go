@@ -25,7 +25,7 @@ func (s *Store) ApplyRetention(ctx context.Context, p storage.RetentionPolicy, n
 				}
 			}
 		}
-		if _, err := s.meta.ExecContext(ctx, `DELETE FROM rollups WHERE bucket < ?`, cutoff.Unix()); err != nil {
+		if err := s.deleteRollups(ctx, "", nil, cutoff); err != nil {
 			return err
 		}
 	}
@@ -45,7 +45,7 @@ func (s *Store) ApplyRetention(ctx context.Context, p storage.RetentionPolicy, n
 			if err := s.dropShard(sh, "size"); err != nil {
 				return err
 			}
-			if _, err := s.meta.ExecContext(ctx, `DELETE FROM rollups WHERE bucket < ?`, sh.day.Add(24*time.Hour).Unix()); err != nil {
+			if err := s.deleteRollups(ctx, "", nil, sh.day.Add(24*time.Hour)); err != nil {
 				return err
 			}
 		}
@@ -71,8 +71,18 @@ func (s *Store) ApplyRetention(ctx context.Context, p storage.RetentionPolicy, n
 				return fmt.Errorf("retention rule on %s: %w", filepath.Base(sh.path), err)
 			}
 		}
-		rargs := append(args[:len(ids):len(ids)], cutoff.Unix())
-		if _, err := s.meta.ExecContext(ctx, fmt.Sprintf("DELETE FROM rollups WHERE source_id IN (%s) AND bucket < ?", placeholders(len(ids))), rargs...); err != nil {
+		if err := s.deleteRollups(ctx, fmt.Sprintf("source_id IN (%s) AND ", placeholders(len(ids))), args[:len(ids):len(ids)], cutoff); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteRollups removes minute and hourly rollups older than cutoff (optionally scoped).
+func (s *Store) deleteRollups(ctx context.Context, scope string, args []any, cutoff time.Time) error {
+	for _, table := range []string{"rollups", "rollups_hourly"} {
+		a := append(append([]any{}, args...), cutoff.Unix())
+		if _, err := s.meta.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+scope+"bucket < ?", a...); err != nil {
 			return err
 		}
 	}

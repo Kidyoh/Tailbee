@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
+import { OverviewPage } from "@/features/overview/overview-page";
 import { AppShell } from "./shell/app-shell";
 
 const rootRoute = createRootRoute({ component: AppShell });
@@ -6,7 +7,7 @@ const rootRoute = createRootRoute({ component: AppShell });
 const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: lazyRouteComponent(() => import("@/features/overview/overview-page"), "OverviewPage"),
+  component: OverviewPage, // the landing page loads eagerly; other pages are split
 });
 
 export interface LogsSearch {

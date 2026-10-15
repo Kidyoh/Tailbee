@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Activity, AlertTriangle, ArrowRight, Boxes, Database, FlaskConical, HeartPulse, Siren } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, Boxes, Database, HeartPulse, Siren } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Sparkline } from "@/components/charts/sparkline";
 import { VolumeChart } from "@/components/charts/volume-chart";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useHistogram, useInfo, useOverview, useSearch, useSetDemo } from "@/lib/api/queries";
+import { useHistogram, useOverview, useSearch } from "@/lib/api/queries";
 import { formatBytes, formatClock, formatCompact, formatDuration, formatNumber, formatPercent, formatRate, stripLeadingTimestamp } from "@/lib/format";
 import { activeContainers, useLive } from "@/lib/live";
 import { rangeLabel, useResolvedRange, useTimeRange } from "@/lib/time-range";
@@ -31,30 +31,12 @@ export function OverviewPage() {
   }
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
-      <DemoBanner />
       <KpiStrip />
       <VolumePanel />
       <div className="grid gap-4 lg:grid-cols-5">
         <ContainersPanel className="lg:col-span-3" />
         <RecentErrors className="lg:col-span-2" />
       </div>
-    </div>
-  );
-}
-
-function DemoBanner() {
-  const info = useInfo();
-  const setDemo = useSetDemo();
-  if (!info.data?.demo) return null;
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-accent/30 bg-accent-soft px-4 py-2 text-sm animate-fade-in">
-      <FlaskConical className="size-4 shrink-0 text-accent" />
-      <span className="min-w-0 flex-1">
-        <span className="font-medium">Demo mode.</span> <span className="text-fg-muted">Five simulated services with an incident (latency → errors → restart loop) every few minutes.</span>
-      </span>
-      <Button variant="ghost" size="sm" onClick={() => setDemo.mutate(false)} disabled={setDemo.isPending}>
-        Stop demo
-      </Button>
     </div>
   );
 }

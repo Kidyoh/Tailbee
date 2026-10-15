@@ -2,7 +2,6 @@
 package model
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -106,13 +105,49 @@ type Entry struct {
 	Plain string `json:"-"`
 }
 
-// FieldsJSON encodes Fields for storage; returns "" when there are none.
+// FieldsJSON encodes Fields as a JSON object for storage; returns "" when there are none.
+// Hand-rolled because encoding/json sorts map keys, which showed up in ingest profiles.
 func (e *Entry) FieldsJSON() string {
 	if len(e.Fields) == 0 {
 		return ""
 	}
-	b, _ := json.Marshal(e.Fields)
-	return string(b)
+	b := make([]byte, 0, 32*len(e.Fields))
+	b = append(b, '{')
+	first := true
+	for k, v := range e.Fields {
+		if !first {
+			b = append(b, ',')
+		}
+		first = false
+		b = appendJSONString(b, k)
+		b = append(b, ':')
+		b = appendJSONString(b, v)
+	}
+	return string(append(b, '}'))
+}
+
+const hexDigits = "0123456789abcdef"
+
+func appendJSONString(b []byte, s string) []byte {
+	b = append(b, '"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\\':
+			b = append(b, '\\', c)
+		case c == '\n':
+			b = append(b, '\\', 'n')
+		case c == '\r':
+			b = append(b, '\\', 'r')
+		case c == '\t':
+			b = append(b, '\\', 't')
+		case c < 0x20:
+			b = append(b, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xf])
+		default:
+			b = append(b, c)
+		}
+	}
+	return append(b, '"')
 }
 
 // ContainerState mirrors Docker's container states.

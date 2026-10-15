@@ -1,13 +1,28 @@
 import * as D from "@radix-ui/react-dialog";
 import { Outlet } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { LogContextDrawer } from "@/features/logs/context-drawer";
 import { useLiveConnection } from "@/lib/live";
 import { useApplyTheme } from "@/lib/theme";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import { CommandPalette } from "./command-palette";
 import { ShortcutSheet, useGlobalShortcuts } from "./shortcuts";
+
+const CommandPalette = lazy(() => import("./command-palette").then((m) => ({ default: m.CommandPalette })));
+
+/** Loads the command palette (and cmdk) the first time it is opened. */
+function LazyPalette() {
+  const open = useUI((s) => s.paletteOpen);
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    if (open) setWanted(true);
+  }, [open]);
+  return wanted ? (
+    <Suspense fallback={null}>
+      <CommandPalette />
+    </Suspense>
+  ) : null;
+}
 import { SidebarContent } from "./sidebar";
 import { TopBar } from "./top-bar";
 
@@ -58,7 +73,7 @@ export function AppShell() {
         </main>
       </div>
 
-      <CommandPalette />
+      <LazyPalette />
       <ShortcutSheet />
       <LogContextDrawer />
     </div>

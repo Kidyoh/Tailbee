@@ -14,6 +14,40 @@ import (
 // MaxLineBytes bounds a single log line; longer lines are truncated.
 const MaxLineBytes = 256 * 1024
 
+// PacedReader limits how often small reads hit the underlying stream. Docker sends each log
+// line as its own HTTP chunk, so a chatty container costs one syscall and several goroutine
+// wake-ups per line. After a small read we wait until Interval has passed since the previous
+// one, letting lines accumulate in the socket buffer. Large reads are never delayed, so
+// throughput is unaffected; live latency grows by at most Interval.
+type PacedReader struct {
+	R        io.Reader
+	Interval time.Duration
+	Small    int // reads shorter than this are considered small (default 4096)
+
+	last  time.Time
+	lastN int
+	sleep func(time.Duration)
+}
+
+func (p *PacedReader) Read(b []byte) (int, error) {
+	small := p.Small
+	if small <= 0 {
+		small = 4096
+	}
+	if !p.last.IsZero() && p.lastN < small {
+		if wait := p.Interval - time.Since(p.last); wait > 0 {
+			if p.sleep != nil {
+				p.sleep(wait)
+			} else {
+				time.Sleep(wait)
+			}
+		}
+	}
+	n, err := p.R.Read(b)
+	p.last, p.lastN = time.Now(), n
+	return n, err
+}
+
 // LineFunc receives one complete log line (without trailing newline) and its stream.
 type LineFunc func(stream model.Stream, line []byte) error
 

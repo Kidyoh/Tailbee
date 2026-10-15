@@ -1,0 +1,25 @@
+# Koozle with Docker discovery. Start with: docker compose -f deploy/docker-compose.yml up -d
+services:
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: koozle
+    restart: unless-stopped
+    # The socket is root-owned; run as root (read-only mount) or add the docker group GID
+    # with `group_add: ["<gid of /var/run/docker.sock>"]` instead.
+    user: "0:0"
+    ports:
+      - "7070:7070"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - koozle-data:/data
+    environment:
+      KOOZLE_RETENTION: 7d
+      KOOZLE_RETENTION_SIZE: 5GB
+      # KOOZLE_DEMO: "true"
+    labels:
+      koozle.ignore: "true" # don't ingest Koozle's own logs
+volumes:
+  koozle-data:

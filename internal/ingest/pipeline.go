@@ -23,7 +23,11 @@ type RawLine struct {
 type Config struct {
 	QueueSize     int           // raw lines buffered before Submit blocks
 	BatchSize     int           // max entries per write
-	FlushInterval time.Duration // max time an entry waits before being written
+	FlushInterval time.Duration // max time before a parsed entry reaches live subscribers
+	// WriteInterval is the max time an entry waits before being persisted. Writes are
+	// batched separately from live delivery because per-transaction overhead dominates CPU
+	// at low ingest rates.
+	WriteInterval time.Duration
 	// LiveWindow: entries older than this (e.g. backfill) are stored but not broadcast or metered.
 	LiveWindow time.Duration
 }
@@ -37,6 +41,12 @@ func (c *Config) defaults() {
 	}
 	if c.FlushInterval <= 0 {
 		c.FlushInterval = 100 * time.Millisecond
+	}
+	if c.WriteInterval <= 0 {
+		c.WriteInterval = time.Second
+	}
+	if c.WriteInterval < c.FlushInterval {
+		c.WriteInterval = c.FlushInterval
 	}
 	if c.LiveWindow <= 0 {
 		c.LiveWindow = time.Minute
@@ -98,33 +108,46 @@ func (p *Pipeline) Run(ctx context.Context) {
 
 	ticker := time.NewTicker(p.cfg.FlushInterval)
 	defer ticker.Stop()
-	batch := make([]model.Entry, 0, p.cfg.BatchSize)
-	flush := func() {
-		if len(batch) == 0 {
+	batch := make([]model.Entry, 0, 256)                 // parsed, not yet delivered live
+	unwritten := make([]model.Entry, 0, p.cfg.BatchSize) // delivered, not yet persisted
+	lastWrite := time.Now()
+
+	write := func() {
+		if len(unwritten) == 0 {
 			return
 		}
-		first := p.store.AllocIDs(len(batch))
-		cutoff := time.Now().Add(-p.cfg.LiveWindow)
-		live := 0
-		for i := range batch {
-			batch[i].ID = first + int64(i)
-			if batch[i].TS.After(cutoff) {
-				live++
-			}
-		}
-		if live == len(batch) {
-			p.publish(batch)
-		} else if live > 0 {
-			fresh := make([]model.Entry, 0, live)
-			for _, e := range batch {
-				if e.TS.After(cutoff) {
-					fresh = append(fresh, e)
+		writes <- unwritten
+		unwritten = make([]model.Entry, 0, p.cfg.BatchSize)
+		lastWrite = time.Now()
+	}
+	flush := func() {
+		if len(batch) > 0 {
+			first := p.store.AllocIDs(len(batch))
+			cutoff := time.Now().Add(-p.cfg.LiveWindow)
+			live := 0
+			for i := range batch {
+				batch[i].ID = first + int64(i)
+				if batch[i].TS.After(cutoff) {
+					live++
 				}
 			}
-			p.publish(fresh)
+			if live == len(batch) {
+				p.publish(batch)
+			} else if live > 0 {
+				fresh := make([]model.Entry, 0, live)
+				for _, e := range batch {
+					if e.TS.After(cutoff) {
+						fresh = append(fresh, e)
+					}
+				}
+				p.publish(fresh)
+			}
+			unwritten = append(unwritten, batch...)
+			batch = batch[:0:0]
 		}
-		writes <- batch
-		batch = make([]model.Entry, 0, p.cfg.BatchSize)
+		if len(unwritten) >= p.cfg.BatchSize || time.Since(lastWrite) >= p.cfg.WriteInterval {
+			write()
+		}
 	}
 
 	for {
@@ -152,6 +175,7 @@ func (p *Pipeline) Run(ctx context.Context) {
 				break
 			}
 			flush()
+			write()
 			close(writes)
 			<-done
 			return

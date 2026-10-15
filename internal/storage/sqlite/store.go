@@ -130,6 +130,13 @@ CREATE TABLE IF NOT EXISTS rollups (
   count INTEGER NOT NULL,
   PRIMARY KEY (bucket, source_id, level)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS rollups_hourly (
+  bucket INTEGER NOT NULL,
+  source_id INTEGER NOT NULL,
+  level INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (bucket, source_id, level)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS saved_searches (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -262,12 +269,14 @@ func (s *Store) Write(ctx context.Context, entries []model.Entry) error {
 		level          model.Level
 	}
 	rollups := map[rollupKey]int64{}
+	hourly := map[rollupKey]int64{}
 	checkpoints := map[int64]int64{}
 	for i := range entries {
 		e := &entries[i]
 		d := dayStart(e.TS).Unix()
 		byDay[d] = append(byDay[d], e)
 		rollups[rollupKey{e.TS.Unix() / 60 * 60, e.SourceID, e.Level}]++
+		hourly[rollupKey{e.TS.Unix() / 3600 * 3600, e.SourceID, e.Level}]++
 		if ns := e.TS.UnixNano(); ns > checkpoints[e.SourceID] {
 			checkpoints[e.SourceID] = ns
 		}
@@ -295,6 +304,16 @@ func (s *Store) Write(ctx context.Context, entries []model.Entry) error {
 	}
 	for k, n := range rollups {
 		if _, err := rs.ExecContext(ctx, k.bucket, k.source, int(k.level), n); err != nil {
+			return err
+		}
+	}
+	hs, err := tx.PrepareContext(ctx, `INSERT INTO rollups_hourly(bucket, source_id, level, count) VALUES(?,?,?,?)
+		ON CONFLICT(bucket, source_id, level) DO UPDATE SET count = count + excluded.count`)
+	if err != nil {
+		return err
+	}
+	for k, n := range hourly {
+		if _, err := hs.ExecContext(ctx, k.bucket, k.source, int(k.level), n); err != nil {
 			return err
 		}
 	}

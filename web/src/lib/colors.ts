@@ -28,7 +28,7 @@ export function containerColor(name: string): string {
 
 /** Hex color for a container in the given theme (for canvas charts). */
 export function containerHex(name: string, dark: boolean): string {
-  return oklchToHex(dark ? 0.74 : 0.56, 0.12, containerHue(name));
+  return oklchToHex(dark ? 0.74 : 0.52, 0.12, containerHue(name));
 }
 
 /** Converts OKLCH to an sRGB hex string (gamut-clipped). */

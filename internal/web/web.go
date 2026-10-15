@@ -4,6 +4,7 @@ package web
 import (
 	"embed"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -38,6 +39,9 @@ func Handler() http.Handler {
 				} else {
 					w.Header().Set("Cache-Control", "public, max-age=3600")
 				}
+				if serveBrotli(w, r, sub, p) {
+					return
+				}
 				files.ServeHTTP(w, r)
 				return
 			}
@@ -51,4 +55,23 @@ func Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
 	})
+}
+
+// serveBrotli serves the build-time precompressed .br sibling of p when the client accepts it.
+func serveBrotli(w http.ResponseWriter, r *http.Request, fsys fs.FS, p string) bool {
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "br") {
+		return false
+	}
+	b, err := fs.ReadFile(fsys, p+".br")
+	if err != nil {
+		return false
+	}
+	h := w.Header()
+	if ct := mime.TypeByExtension(path.Ext(p)); ct != "" {
+		h.Set("Content-Type", ct)
+	}
+	h.Set("Content-Encoding", "br")
+	h.Add("Vary", "Accept-Encoding")
+	_, _ = w.Write(b)
+	return true
 }

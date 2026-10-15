@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +31,12 @@ func New(deps api.Deps) http.Handler {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = io.WriteString(w, "ok\n")
 	})
+	if os.Getenv("KOOZLE_PPROF") == "1" {
+		// Opt-in profiling endpoints for diagnosing performance.
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/heap", pprof.Index)
+	}
 	mux.Handle("/", web.Handler())
 	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(mux))))
 }

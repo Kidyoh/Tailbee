@@ -155,7 +155,7 @@ func (s *Store) Stats(ctx context.Context) (storage.Stats, error) {
 	shards := s.shardsDesc(time.Time{}, time.Time{})
 	st.Shards = len(shards)
 	var oldest sql.NullInt64
-	if err := s.meta.QueryRowContext(ctx, `SELECT coalesce(sum(count),0), min(bucket) FROM rollups`).Scan(&st.Lines, &oldest); err != nil {
+	if err := s.meta.QueryRowContext(ctx, `SELECT coalesce(sum(count),0), min(bucket) FROM rollups_hourly`).Scan(&st.Lines, &oldest); err != nil {
 		return st, err
 	}
 	if oldest.Valid {

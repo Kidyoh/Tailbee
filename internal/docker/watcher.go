@@ -297,10 +297,11 @@ func (w *Watcher) follow(ctx context.Context, c model.Container) {
 		}
 		return w.pipe.Submit(ctx, ingest.RawLine{SourceID: c.SourceID, TS: ts, Stream: stream, Line: string(msg)})
 	}
+	paced := &PacedReader{R: rc, Interval: 25 * time.Millisecond}
 	if c.Tty {
-		err = ReadRaw(rc, emit)
+		err = ReadRaw(paced, emit)
 	} else {
-		err = ReadMultiplexed(rc, emit)
+		err = ReadMultiplexed(paced, emit)
 	}
 	if err != nil && ctx.Err() == nil {
 		w.log.Debug("docker: log stream ended", "name", c.Name, "err", err)

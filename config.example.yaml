@@ -1,0 +1,27 @@
+# Koozle configuration. Everything is optional; environment variables (KOOZLE_*) override
+# these values. Copy to config.yaml or point KOOZLE_CONFIG at it.
+
+addr: ":7070"
+data_dir: ./data
+log_level: info        # debug | info | warn | error
+log_format: text       # text | json
+
+docker:
+  enabled: true
+  host: ""             # defaults to DOCKER_HOST or the local socket
+  backfill: 500        # lines read from a container's existing log the first time it's seen
+  ignore_label: koozle.ignore
+
+demo:
+  enabled: false
+  period: 5m           # one scripted incident per period
+  backfill: 1h         # history generated on first start
+
+retention:
+  max_age: 7d
+  max_size: 5GB        # oldest day files are dropped first
+  rules:               # per-container / per-label limits (applied hourly)
+    - label: "com.docker.compose.project=ci-*"
+      max_age: 24h
+    - container: "noisy-*"
+      max_age: 6h

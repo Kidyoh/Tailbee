@@ -16,7 +16,7 @@ test.describe("demo instance", () => {
     await expect(kpis.getByText("lines/s")).toBeVisible();
     await expect(page.getByRole("figure", { name: "Log volume by level over time" })).toBeVisible();
     for (const name of ["api", "worker", "db", "cache", "gateway"]) {
-      await expect(page.getByRole("tree", { name: "Containers" }).getByText(name, { exact: true })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Containers" }).getByText(name, { exact: true })).toBeVisible();
     }
   });
 
@@ -115,7 +115,7 @@ test.describe("empty instance", () => {
     await expect(page.getByRole("heading", { name: "Connect Koozle to Docker" })).toBeVisible();
     await expect(page.getByText("/var/run/docker.sock:/var/run/docker.sock:ro")).toBeVisible();
     await page.getByRole("button", { name: "Try demo mode" }).click();
-    await expect(page.getByText("Demo mode.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Demo/ })).toBeVisible();
     await expect(page.getByLabel("Key metrics")).toBeVisible();
   });
 });

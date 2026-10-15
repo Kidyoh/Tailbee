@@ -1,10 +1,11 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Menu, Moon, Search, Server, Sparkles, Sun } from "lucide-react";
+import { FlaskConical, Menu, Moon, Search, Server, Sparkles, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useInfo, useSetDemo } from "@/lib/api/queries";
 import { useLive } from "@/lib/live";
 import { cycleTheme, useIsDark } from "@/lib/theme";
 import { FOCUS_SEARCH_EVENT, useUI } from "@/lib/ui-store";
@@ -27,10 +28,11 @@ export function TopBar() {
       <h1 className="mr-2 hidden text-sm font-medium sm:block">{TITLES[path] ?? "Koozle"}</h1>
       {path !== "/explore" && <GlobalSearch />}
       <div className="ml-auto flex items-center gap-1">
-        <Button variant="ghost" size="sm" className="hidden gap-1.5 text-fg-subtle lg:inline-flex" onClick={() => setPalette(true)} aria-label="Open command palette">
-          <Kbd>{isMac ? "⌘" : "Ctrl"}</Kbd>
-          <Kbd>K</Kbd>
+        <Button variant="ghost" size="sm" className="hidden gap-1.5 text-fg-subtle lg:inline-flex" onClick={() => setPalette(true)} title="Command palette">
+          <Kbd>{isMac ? "⌘" : "Ctrl"}</Kbd> <Kbd>K</Kbd>
+          <span className="sr-only">open command palette</span>
         </Button>
+        <DemoPill />
         <HostSwitcher />
         <TimeRangePicker />
         <Tooltip content="AI copilot arrives in milestone 3">
@@ -86,6 +88,32 @@ function GlobalSearch() {
   );
 }
 
+/** Shown while demo mode runs; lives in the fixed-height bar so it never shifts content. */
+function DemoPill() {
+  const info = useInfo();
+  const setDemo = useSetDemo();
+  if (!info.data?.demo) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="gap-1.5 bg-accent-soft text-fg hover:bg-accent-soft hover:text-fg [&_svg]:text-accent" title="Demo mode options">
+          <FlaskConical aria-hidden />
+          <span className="hidden sm:inline">Demo</span>
+          <span className="sr-only sm:hidden">Demo mode</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <div className="px-2 py-1.5">
+          <p className="text-sm font-medium">Demo mode is on</p>
+          <p className="mt-0.5 text-xs text-fg-muted">Five simulated services. An incident (latency → errors → restart loop) runs every few minutes.</p>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setDemo.mutate(false)}>Stop demo mode</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function HostSwitcher() {
   const containers = useLive((s) => s.containers);
   const host = useUI((s) => s.host);
@@ -99,7 +127,7 @@ function HostSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="hidden gap-1.5 sm:inline-flex" aria-label="Filter by host">
+        <Button variant="ghost" size="sm" className="hidden gap-1.5 sm:inline-flex" title="Filter by host">
           <Server />
           <span className="max-w-28 truncate">{host ?? "All hosts"}</span>
         </Button>

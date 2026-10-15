@@ -170,6 +170,40 @@ func TestSearchPaging(t *testing.T) {
 	}
 }
 
+// Text search pages by ID within each day shard; backfilled (older) lines that received
+// larger IDs must still be found on later pages.
+func TestTextSearchPagingAcrossShards(t *testing.T) {
+	f := newFixture(t)
+	for i := 0; i < 5; i++ {
+		f.write(f.api, base.Add(time.Duration(i)*time.Second), fmt.Sprintf("needle today %d", i))
+	}
+	for i := 0; i < 5; i++ { // written later, so larger IDs, but a day older
+		f.write(f.api, base.Add(-24*time.Hour+time.Duration(i)*time.Second), fmt.Sprintf("needle yesterday %d", i))
+	}
+	pq, _ := query.Parse("needle", base)
+	seen := map[string]bool{}
+	var cursor *storage.Cursor
+	for page := 0; page < 10; page++ {
+		res, err := f.s.Search(context.Background(), storage.SearchRequest{Query: pq, Limit: 3, Before: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range res.Entries {
+			if seen[e.Message] {
+				t.Fatalf("duplicate %q", e.Message)
+			}
+			seen[e.Message] = true
+		}
+		if res.Next == nil {
+			break
+		}
+		cursor = res.Next
+	}
+	if len(seen) != 10 {
+		t.Fatalf("saw %d of 10: %v", len(seen), seen)
+	}
+}
+
 func TestContext(t *testing.T) {
 	f := newFixture(t)
 	var ids []int64
