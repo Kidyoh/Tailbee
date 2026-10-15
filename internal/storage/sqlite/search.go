@@ -1,0 +1,608 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kidyoh/koozle/internal/ingest"
+	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/koozle/internal/storage/query"
+)
+
+const (
+	defaultLimit   = 200
+	maxLimit       = 5000
+	defaultMaxScan = 200_000
+	regexPageSize  = 2000
+)
+
+// compiled is a query translated into a SQL WHERE clause for the logs table (alias l).
+type compiled struct {
+	where []string
+	args  []any
+	empty bool // a positive source filter matched nothing: no results possible
+	regex []query.Regex
+}
+
+func (c *compiled) add(cond string, args ...any) {
+	c.where = append(c.where, cond)
+	c.args = append(c.args, args...)
+}
+
+func (c *compiled) clause() string {
+	if len(c.where) == 0 {
+		return "1"
+	}
+	return strings.Join(c.where, " AND ")
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// effectiveRange intersects the request window with the query's since/until.
+func effectiveRange(q *query.Query, from, to time.Time) (time.Time, time.Time) {
+	if q != nil {
+		if !q.Since.IsZero() && (from.IsZero() || q.Since.After(from)) {
+			from = q.Since
+		}
+		if !q.Until.IsZero() && (to.IsZero() || q.Until.Before(to)) {
+			to = q.Until
+		}
+	}
+	return from, to
+}
+
+func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
+	c := &compiled{}
+	if !from.IsZero() {
+		c.add("l.ts >= ?", from.UnixNano())
+	}
+	if !to.IsZero() {
+		c.add("l.ts < ?", to.UnixNano())
+	}
+	if q == nil {
+		return c
+	}
+	sources := s.Sources()
+	for i := range q.Filters {
+		f := &q.Filters[i]
+		switch {
+		case f.Key == query.KeyLevel:
+			op := "IN"
+			if f.Negate {
+				op = "NOT IN"
+			}
+			args := make([]any, len(f.Levels))
+			for j, l := range f.Levels {
+				args[j] = int(l)
+			}
+			if len(args) == 0 {
+				if !f.Negate {
+					c.empty = true
+				}
+				continue
+			}
+			c.add(fmt.Sprintf("l.level %s (%s)", op, placeholders(len(args))), args...)
+		case query.IsSourceFilter(f.Key):
+			var ids []any
+			for j := range sources {
+				if query.MatchContainer(f, &sources[j]) {
+					ids = append(ids, sources[j].SourceID)
+				}
+			}
+			if len(ids) == 0 {
+				if !f.Negate {
+					c.empty = true
+				}
+				continue
+			}
+			op := "IN"
+			if f.Negate {
+				op = "NOT IN"
+			}
+			c.add(fmt.Sprintf("l.source_id %s (%s)", op, placeholders(len(ids))), ids...)
+		case f.Key == query.KeyStream:
+			args := make([]any, len(f.Values))
+			for j, v := range f.Values {
+				st := model.StreamStdout
+				if v == "stderr" {
+					st = model.StreamStderr
+				}
+				args[j] = int(st)
+			}
+			op := "IN"
+			if f.Negate {
+				op = "NOT IN"
+			}
+			c.add(fmt.Sprintf("l.stream %s (%s)", op, placeholders(len(args))), args...)
+		case f.Key == query.KeyRequestID:
+			cond, args := valueCond("l.request_id", f)
+			c.addNegatable(cond, f.Negate, args...)
+		case f.Key == query.KeyField:
+			expr := fmt.Sprintf(`json_extract(l.fields, '$."%s"')`, strings.ReplaceAll(strings.ReplaceAll(f.Field, `'`, `''`), `"`, `\"`))
+			cond, args := valueCond(expr, f)
+			c.addNegatable(cond, f.Negate, args...)
+		}
+	}
+
+	var pos, neg []string
+	for _, t := range q.Text {
+		term := ftsTerm(t)
+		if term == "" {
+			continue
+		}
+		if t.Negate {
+			neg = append(neg, term)
+		} else {
+			pos = append(pos, term)
+		}
+	}
+	if len(pos) > 0 {
+		c.add("l.id IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH ?)", strings.Join(pos, " AND "))
+	}
+	if len(neg) > 0 {
+		c.add("l.id NOT IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH ?)", strings.Join(neg, " OR "))
+	}
+	c.regex = q.Regex
+	return c
+}
+
+func (c *compiled) addNegatable(cond string, negate bool, args ...any) {
+	if negate {
+		cond = "NOT coalesce(" + cond + ", 0)"
+	}
+	c.add(cond, args...)
+}
+
+// valueCond builds a comparison for a request_id or JSON field filter.
+func valueCond(expr string, f *query.Filter) (string, []any) {
+	if f.Cmp != query.CmpEq {
+		n, _ := strconv.ParseFloat(f.Values[0], 64)
+		return fmt.Sprintf("CAST(%s AS REAL) %s ?", expr, f.Cmp), []any{n}
+	}
+	parts := make([]string, 0, len(f.Values))
+	args := make([]any, 0, len(f.Values))
+	for _, v := range f.Values {
+		if strings.Contains(v, "*") {
+			parts = append(parts, fmt.Sprintf("lower(%s) GLOB ?", expr))
+			args = append(args, strings.ToLower(globEscape(v)))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s = ? COLLATE NOCASE", expr))
+			args = append(args, v)
+		}
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", args
+}
+
+// globEscape escapes GLOB metacharacters except '*'.
+func globEscape(v string) string {
+	r := strings.NewReplacer("?", "[?]", "[", "[[]")
+	return r.Replace(v)
+}
+
+// ftsTerm renders a text term as an FTS5 expression: a quoted phrase, optionally prefix.
+// Returns "" for terms with no indexable characters.
+func ftsTerm(t query.Text) string {
+	v := strings.TrimSpace(t.Value)
+	if !hasWordChar(v) {
+		return ""
+	}
+	out := `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+	if t.Prefix {
+		out += "*"
+	}
+	return out
+}
+
+func hasWordChar(s string) bool {
+	for _, r := range s {
+		if r > 127 || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			return true
+		}
+	}
+	return false
+}
+
+const selectCols = `l.id, l.ts, l.source_id, l.stream, l.level, l.message, l.fields, l.request_id`
+
+func scanEntry(rows interface{ Scan(...any) error }) (model.Entry, error) {
+	var e model.Entry
+	var ts int64
+	var stream, level int
+	var fields, rid sql.NullString
+	if err := rows.Scan(&e.ID, &ts, &e.SourceID, &stream, &level, &e.Message, &fields, &rid); err != nil {
+		return e, err
+	}
+	e.TS = time.Unix(0, ts).UTC()
+	e.Stream = model.Stream(stream)
+	e.Level = model.Level(level)
+	e.RequestID = rid.String
+	if fields.Valid && fields.String != "" {
+		e.Fields = decodeFields(fields.String)
+	}
+	return e, nil
+}
+
+// Search returns matching entries newest first, walking day shards until the page is full.
+func (s *Store) Search(ctx context.Context, req storage.SearchRequest) (*storage.SearchResult, error) {
+	limit := req.Limit
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	maxScan := req.MaxScan
+	if maxScan <= 0 {
+		maxScan = defaultMaxScan
+	}
+	from, to := effectiveRange(req.Query, req.From, req.To)
+	c := s.compile(req.Query, from, to)
+	res := &storage.SearchResult{Entries: make([]model.Entry, 0, min(limit, 512))}
+	if c.empty || (!from.IsZero() && !to.IsZero() && !to.After(from)) {
+		return res, nil
+	}
+
+	cursor := req.Before
+	// Fetch one extra row to know whether another page exists.
+	want := limit + 1
+	for _, sh := range s.shardsDesc(from, to) {
+		for len(res.Entries) < want {
+			pageSize := want - len(res.Entries)
+			if len(c.regex) > 0 {
+				pageSize = regexPageSize
+			}
+			where, args := c.clause(), append([]any{}, c.args...)
+			if cursor != nil {
+				where += " AND (l.ts < ? OR (l.ts = ? AND l.id < ?))"
+				args = append(args, cursor.TS, cursor.TS, cursor.ID)
+			}
+			args = append(args, pageSize)
+			rows, err := sh.db.QueryContext(ctx,
+				"SELECT "+selectCols+" FROM logs l WHERE "+where+" ORDER BY l.ts DESC, l.id DESC LIMIT ?", args...)
+			if err != nil {
+				return nil, fmt.Errorf("search: %w", err)
+			}
+			n := 0
+			for rows.Next() {
+				e, err := scanEntry(rows)
+				if err != nil {
+					rows.Close()
+					return nil, err
+				}
+				n++
+				res.Scanned++
+				cursor = &storage.Cursor{TS: e.TS.UnixNano(), ID: e.ID}
+				if matchRegex(c.regex, &e) && len(res.Entries) < want {
+					res.Entries = append(res.Entries, e)
+				}
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return nil, err
+			}
+			if n < pageSize {
+				break // shard exhausted
+			}
+			if res.Scanned >= maxScan {
+				res.Truncated = true
+				break
+			}
+		}
+		if len(res.Entries) >= want || res.Truncated {
+			break
+		}
+	}
+	if len(res.Entries) > limit {
+		res.Entries = res.Entries[:limit]
+		last := res.Entries[limit-1]
+		res.Next = &storage.Cursor{TS: last.TS.UnixNano(), ID: last.ID}
+	} else if res.Truncated && cursor != nil {
+		res.Next = cursor
+	}
+	return res, nil
+}
+
+func matchRegex(rs []query.Regex, e *model.Entry) bool {
+	if len(rs) == 0 {
+		return true
+	}
+	plain := ingest.StripANSI(e.Message)
+	for _, r := range rs {
+		if r.Re.MatchString(plain) == r.Negate {
+			return false
+		}
+	}
+	return true
+}
+
+// shardsForID orders shards so those whose ID bounds contain id are tried first.
+func (s *Store) shardsForID(id int64) []*shard {
+	all := s.shardsDesc(time.Time{}, time.Time{})
+	var hit, rest []*shard
+	for _, sh := range all {
+		if id >= sh.minID.Load() && id <= sh.maxID.Load() {
+			hit = append(hit, sh)
+		} else {
+			rest = append(rest, sh)
+		}
+	}
+	return append(hit, rest...)
+}
+
+// Get returns one entry by ID.
+func (s *Store) Get(ctx context.Context, id int64) (*model.Entry, error) {
+	for _, sh := range s.shardsForID(id) {
+		row := sh.db.QueryRowContext(ctx, "SELECT "+selectCols+" FROM logs l WHERE l.id = ?", id)
+		e, err := scanEntry(row)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &e, nil
+	}
+	return nil, storage.ErrNotFound
+}
+
+// Context returns entries around id: older (newest first is reversed to chronological) and newer.
+func (s *Store) Context(ctx context.Context, id int64, before, after int, sourceID int64) (*model.Entry, []model.Entry, []model.Entry, error) {
+	anchor, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ts := anchor.TS.UnixNano()
+	srcCond, srcArgs := "", []any{}
+	if sourceID != 0 {
+		srcCond = " AND l.source_id = ?"
+		srcArgs = append(srcArgs, sourceID)
+	}
+
+	var older []model.Entry
+	for _, sh := range s.shardsDesc(time.Time{}, anchor.TS.Add(time.Nanosecond)) {
+		if len(older) >= before {
+			break
+		}
+		args := append([]any{ts, ts, id}, srcArgs...)
+		args = append(args, before-len(older))
+		got, err := queryEntries(ctx, sh.db, "SELECT "+selectCols+" FROM logs l WHERE (l.ts < ? OR (l.ts = ? AND l.id < ?))"+srcCond+
+			" ORDER BY l.ts DESC, l.id DESC LIMIT ?", args...)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		older = append(older, got...)
+	}
+	// chronological order
+	for i, j := 0, len(older)-1; i < j; i, j = i+1, j-1 {
+		older[i], older[j] = older[j], older[i]
+	}
+
+	var newer []model.Entry
+	asc := s.shardsDesc(anchor.TS, time.Time{})
+	for i := len(asc) - 1; i >= 0 && len(newer) < after; i-- {
+		args := append([]any{ts, ts, id}, srcArgs...)
+		args = append(args, after-len(newer))
+		got, err := queryEntries(ctx, asc[i].db, "SELECT "+selectCols+" FROM logs l WHERE (l.ts > ? OR (l.ts = ? AND l.id > ?))"+srcCond+
+			" ORDER BY l.ts ASC, l.id ASC LIMIT ?", args...)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		newer = append(newer, got...)
+	}
+	return anchor, older, newer, nil
+}
+
+func queryEntries(ctx context.Context, db *sql.DB, q string, args ...any) ([]model.Entry, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Entry
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// niceSteps are the bucket widths histograms snap to.
+var niceSteps = []time.Duration{
+	time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second,
+	time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute,
+	time.Hour, 2 * time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
+}
+
+// PickStep returns the smallest nice step yielding at most buckets buckets over span.
+func PickStep(span time.Duration, buckets int) time.Duration {
+	if buckets <= 0 {
+		buckets = 120
+	}
+	for _, st := range niceSteps {
+		if span/st <= time.Duration(buckets) {
+			return st
+		}
+	}
+	return niceSteps[len(niceSteps)-1] * time.Duration((span/time.Duration(buckets))/niceSteps[len(niceSteps)-1]+1)
+}
+
+// Histogram returns bucketed counts. Metadata-only queries with minute-or-larger buckets are
+// served from rollups; anything else scans the shards.
+func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*storage.Histogram, error) {
+	from, to := effectiveRange(req.Query, req.From, req.To)
+	if from.IsZero() || to.IsZero() || !to.After(from) {
+		return nil, errors.New("histogram needs a bounded time range")
+	}
+	if req.GroupBy == "" {
+		req.GroupBy = storage.GroupByLevel
+	}
+	step := PickStep(to.Sub(from), req.Buckets)
+	from = from.Truncate(step)
+	n := int((to.Sub(from) + step - 1) / step)
+	h := &storage.Histogram{From: from, Step: step, Counts: map[string][]int64{}, Total: make([]int64, n)}
+	add := func(bucket int, key string, count int64) {
+		if bucket < 0 || bucket >= n {
+			return
+		}
+		series := h.Counts[key]
+		if series == nil {
+			series = make([]int64, n)
+			h.Counts[key] = series
+		}
+		series[bucket] += count
+		h.Total[bucket] += count
+	}
+	keyOf := func(level int, source int64) string {
+		if req.GroupBy == storage.GroupBySource {
+			return strconv.FormatInt(source, 10)
+		}
+		return model.Level(level).String()
+	}
+
+	useRollups := step >= time.Minute && (req.Query == nil || !req.Query.HasContentTerms())
+	c := s.compile(req.Query, time.Time{}, time.Time{})
+	if c.empty {
+		return h, nil
+	}
+	if useRollups {
+		h.FromRollups = true
+		where := strings.ReplaceAll(c.clause(), "l.source_id", "source_id")
+		where = strings.ReplaceAll(where, "l.level", "level")
+		stepSec := int64(step / time.Second)
+		args := append([]any{from.Unix(), stepSec, from.Unix(), to.Unix()}, c.args...)
+		rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM rollups
+			WHERE bucket >= ? AND bucket < ? AND `+where+` GROUP BY 1, 2, 3`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("histogram rollups: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var b, src, cnt int64
+			var level int
+			if err := rows.Scan(&b, &level, &src, &cnt); err != nil {
+				return nil, err
+			}
+			add(int(b), keyOf(level, src), cnt)
+		}
+		return h, rows.Err()
+	}
+
+	c = s.compile(req.Query, from, to)
+	if len(c.regex) > 0 {
+		return s.histogramScan(ctx, req.Query, from, to, h, add, keyOf)
+	}
+	for _, sh := range s.shardsDesc(from, to) {
+		args := append([]any{from.UnixNano(), int64(step)}, c.args...)
+		rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM logs l WHERE `+c.clause()+` GROUP BY 1, 2, 3`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("histogram: %w", err)
+		}
+		for rows.Next() {
+			var b, src, cnt int64
+			var level int
+			if err := rows.Scan(&b, &level, &src, &cnt); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			add(int(b), keyOf(level, src), cnt)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return h, nil
+}
+
+// histogramScan counts regex queries by paging through search results (bounded by MaxScan).
+func (s *Store) histogramScan(ctx context.Context, q *query.Query, from, to time.Time, h *storage.Histogram,
+	add func(int, string, int64), keyOf func(int, int64) string) (*storage.Histogram, error) {
+	var cursor *storage.Cursor
+	scanned := 0
+	for scanned < defaultMaxScan {
+		res, err := s.Search(ctx, storage.SearchRequest{Query: q, From: from, To: to, Limit: maxLimit, Before: cursor, MaxScan: defaultMaxScan - scanned})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range res.Entries {
+			add(int(e.TS.Sub(h.From)/h.Step), keyOf(int(e.Level), e.SourceID), 1)
+		}
+		scanned += res.Scanned
+		if res.Next == nil {
+			break
+		}
+		cursor = res.Next
+	}
+	return h, nil
+}
+
+// Fields samples matching entries and summarises their extracted fields.
+func (s *Store) Fields(ctx context.Context, req storage.SearchRequest) (*storage.FieldsResult, error) {
+	if req.Limit <= 0 {
+		req.Limit = 1000
+	}
+	res, err := s.Search(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	type acc struct {
+		count   int
+		values  map[string]int
+		numeric bool
+	}
+	fields := map[string]*acc{}
+	for _, e := range res.Entries {
+		for k, v := range e.Fields {
+			a := fields[k]
+			if a == nil {
+				a = &acc{values: map[string]int{}, numeric: true}
+				fields[k] = a
+			}
+			a.count++
+			if len(a.values) < 500 || a.values[v] > 0 {
+				a.values[v]++
+			}
+			if a.numeric {
+				if _, err := strconv.ParseFloat(v, 64); err != nil {
+					a.numeric = false
+				}
+			}
+		}
+	}
+	out := &storage.FieldsResult{Sampled: len(res.Entries), Fields: make([]storage.FieldStat, 0, len(fields))}
+	for name, a := range fields {
+		fs := storage.FieldStat{Name: name, Count: a.count, Distinct: len(a.values), Numeric: a.numeric}
+		for v, n := range a.values {
+			fs.Top = append(fs.Top, storage.FieldValue{Value: v, Count: n})
+		}
+		sort.Slice(fs.Top, func(i, j int) bool {
+			if fs.Top[i].Count != fs.Top[j].Count {
+				return fs.Top[i].Count > fs.Top[j].Count
+			}
+			return fs.Top[i].Value < fs.Top[j].Value
+		})
+		if len(fs.Top) > 8 {
+			fs.Top = fs.Top[:8]
+		}
+		out.Fields = append(out.Fields, fs)
+	}
+	sort.Slice(out.Fields, func(i, j int) bool {
+		if out.Fields[i].Count != out.Fields[j].Count {
+			return out.Fields[i].Count > out.Fields[j].Count
+		}
+		return out.Fields[i].Name < out.Fields[j].Name
+	})
+	return out, nil
+}
