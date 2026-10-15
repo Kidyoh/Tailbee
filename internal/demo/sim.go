@@ -1,0 +1,418 @@
+package demo
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"sort"
+	"time"
+
+	"github.com/kidyoh/koozle/internal/ingest"
+	"github.com/kidyoh/koozle/internal/model"
+)
+
+type route struct {
+	method, path, pattern string
+	weight                float64
+	baseMs                float64
+	dbQuery               string
+	cached                bool
+	enqueue               string // worker job type
+}
+
+var routes = []route{
+	{"GET", "/api/products", "/api/products", 30, 18, "SELECT id, name, price FROM products WHERE active = true ORDER BY rank LIMIT 50", true, ""},
+	{"GET", "/api/products/%d", "/api/products/:id", 22, 9, "SELECT * FROM products WHERE id = $1", true, ""},
+	{"GET", "/api/orders/%d", "/api/orders/:id", 14, 14, "SELECT o.*, i.* FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = $1", true, ""},
+	{"POST", "/api/orders", "/api/orders", 8, 42, "INSERT INTO orders (user_id, total, status) VALUES ($1, $2, 'pending') RETURNING id", false, "send_confirmation"},
+	{"GET", "/api/cart", "/api/cart", 12, 11, "SELECT * FROM cart_items WHERE user_id = $1", true, ""},
+	{"POST", "/api/cart/items", "/api/cart/items", 7, 24, "INSERT INTO cart_items (user_id, product_id, qty) VALUES ($1, $2, $3)", false, ""},
+	{"POST", "/api/payments", "/api/payments", 4, 120, "UPDATE orders SET status = 'paid', paid_at = now() WHERE id = $1", false, "capture_payment"},
+	{"GET", "/api/users/me", "/api/users/me", 9, 6, "SELECT id, email, plan FROM users WHERE id = $1", true, ""},
+	{"POST", "/api/auth/refresh", "/api/auth/refresh", 3, 15, "", false, ""},
+	{"GET", "/api/search", "/api/search", 6, 65, "SELECT id, name FROM products WHERE search_vector @@ plainto_tsquery($1) LIMIT 20", false, "index_query"},
+}
+
+var totalWeight = func() float64 {
+	var w float64
+	for _, r := range routes {
+		w += r.weight
+	}
+	return w
+}()
+
+var userAgents = []string{
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36",
+	"shop-ios/4.12.0 (iPhone; iOS 18.0)",
+	"shop-android/4.11.3 (Pixel 8; Android 15)",
+	"curl/8.9.1",
+}
+
+type line struct {
+	svc    string
+	ts     time.Time
+	stream model.Stream
+	text   string
+}
+
+type sim struct {
+	opts     Options
+	sources  map[string]int64
+	rng      *rand.Rand
+	out      []line
+	pending  []line // lines generated for a later window (request completions, jobs)
+	restarts int
+	pid      int
+	jobSeq   int
+}
+
+func newSim(opts Options, sources map[string]int64, rng *rand.Rand) *sim {
+	return &sim{opts: opts, sources: sources, rng: rng, pid: 1000 + rng.IntN(8000)}
+}
+
+func (s *sim) takeRestarts() int {
+	n := s.restarts
+	s.restarts = 0
+	return n
+}
+
+func (s *sim) add(svc string, ts time.Time, stream model.Stream, text string) {
+	s.out = append(s.out, line{svc, ts, stream, text})
+}
+
+// window generates lines for events starting in [t0, t0+dt) and emits, in time order, every
+// line timestamped before t0+dt. Later lines (slow responses, async jobs) are held back.
+func (s *sim) window(t0 time.Time, dt time.Duration, emit func(ingest.RawLine) bool) bool {
+	s.out = append(s.out[:0], s.pending...)
+	s.pending = s.pending[:0]
+	phase, _ := PhaseAt(t0, s.opts.Period)
+
+	n := s.count(s.opts.Rate * diurnal(t0) * dt.Seconds())
+	for i := 0; i < n; i++ {
+		ts := t0.Add(time.Duration(s.rng.Float64() * float64(dt)))
+		s.request(ts, phase)
+	}
+	s.periodic(t0, dt, phase)
+
+	sort.SliceStable(s.out, func(i, j int) bool { return s.out[i].ts.Before(s.out[j].ts) })
+	end := t0.Add(dt)
+	cut := sort.Search(len(s.out), func(i int) bool { return !s.out[i].ts.Before(end) })
+	s.pending = append(s.pending, s.out[cut:]...)
+	for _, l := range s.out[:cut] {
+		if !emit(ingest.RawLine{SourceID: s.sources[l.svc], TS: l.ts, Stream: l.stream, Line: l.text}) {
+			return false
+		}
+	}
+	return true
+}
+
+// count draws a Poisson-ish integer with mean m.
+func (s *sim) count(m float64) int {
+	if m <= 0 {
+		return 0
+	}
+	if m > 30 {
+		return int(math.Max(0, math.Round(m+s.rng.NormFloat64()*math.Sqrt(m))))
+	}
+	l, k, p := math.Exp(-m), 0, 1.0
+	for {
+		p *= s.rng.Float64()
+		if p <= l {
+			return k
+		}
+		k++
+	}
+}
+
+func (s *sim) pickRoute() route {
+	x := s.rng.Float64() * totalWeight
+	for _, r := range routes {
+		if x < r.weight {
+			return r
+		}
+		x -= r.weight
+	}
+	return routes[0]
+}
+
+func (s *sim) requestID() string {
+	return fmt.Sprintf("%08x%08x", s.rng.Uint32(), s.rng.Uint32())
+}
+
+func (s *sim) ip() string {
+	return fmt.Sprintf("%d.%d.%d.%d", []int{81, 92, 104, 172, 185, 203}[s.rng.IntN(6)], s.rng.IntN(255), s.rng.IntN(255), 1+s.rng.IntN(253))
+}
+
+func jsonLine(fields map[string]any) string {
+	b, _ := json.Marshal(fields)
+	return string(b)
+}
+
+func (s *sim) request(ts time.Time, phase Phase) {
+	r := s.pickRoute()
+	rid := s.requestID()
+	user := 1000 + s.rng.IntN(9000)
+	path := r.path
+	if r.pattern != r.path {
+		path = fmt.Sprintf(r.path, 1000+s.rng.IntN(90000))
+	}
+
+	dbFactor := 1.0
+	failP := 0.004
+	switch phase {
+	case PhaseLatency:
+		dbFactor = 8 + s.rng.Float64()*14
+	case PhaseErrors:
+		dbFactor = 25
+		failP = 0.38
+	case PhaseRestartLoop:
+		dbFactor = 1.6
+		failP = 0.05
+	}
+	latency := r.baseMs * (0.6 + s.rng.ExpFloat64()*0.6)
+	dbMs := 0.0
+	if r.dbQuery != "" {
+		dbMs = (0.4 + s.rng.ExpFloat64()*2.5) * dbFactor
+		if r.cached && s.rng.Float64() < 0.82 && phase != PhaseErrors {
+			dbMs = 0
+		}
+		latency += dbMs
+	}
+	status := 200
+	if r.method == "POST" {
+		status = 201
+	}
+	failed := s.rng.Float64() < failP
+	switch {
+	case failed && phase == PhaseErrors:
+		status = []int{503, 504, 500}[s.rng.IntN(3)]
+		latency = 5000 + s.rng.Float64()*1000
+	case failed:
+		status = 500
+	case s.rng.Float64() < 0.025:
+		status = []int{400, 401, 404, 404, 422, 429}[s.rng.IntN(6)]
+		latency = 2 + s.rng.Float64()*6
+	}
+	end := ts.Add(time.Duration(latency * float64(time.Millisecond)))
+
+	// cache lookup
+	if r.cached && status < 500 {
+		key := fmt.Sprintf("%s:%d", r.pattern[5:], user)
+		if dbMs == 0 {
+			s.add(SvcCache, ts.Add(300*time.Microsecond), model.StreamStdout,
+				fmt.Sprintf("%s DEBUG cache hit key=%q ttl=%d request_id=%s", ts.Format("2006-01-02T15:04:05.000Z07:00"), key, 30+s.rng.IntN(270), rid))
+		} else {
+			s.add(SvcCache, ts.Add(300*time.Microsecond), model.StreamStdout,
+				fmt.Sprintf("%s DEBUG cache miss key=%q request_id=%s", ts.Format("2006-01-02T15:04:05.000Z07:00"), key, rid))
+		}
+	}
+
+	// database
+	if dbMs > 0 {
+		if phase == PhaseErrors && s.rng.Float64() < 0.25 {
+			s.add(SvcDB, ts.Add(2*time.Millisecond), model.StreamStderr, s.pg(ts, "FATAL", "sorry, too many clients already"))
+		} else if dbMs > 250 {
+			s.add(SvcDB, end.Add(-time.Millisecond), model.StreamStderr,
+				s.pg(end, "LOG", fmt.Sprintf("duration: %.3f ms  statement: %s", dbMs, r.dbQuery)))
+		}
+	}
+
+	// api
+	level := "info"
+	msg := "request completed"
+	fields := map[string]any{
+		"time": end.UTC().Format(time.RFC3339Nano), "logger": "http", "method": r.method, "route": r.pattern,
+		"status": status, "duration_ms": math.Round(latency*10) / 10, "request_id": rid, "user_id": user,
+	}
+	switch {
+	case status >= 500 && phase == PhaseErrors:
+		level, msg = "error", "upstream timeout"
+		fields["error"] = "context deadline exceeded: pq: connection pool exhausted (max_open=20, in_use=20, wait=5s)"
+	case status >= 500:
+		level, msg = "error", "unhandled exception"
+		fields["error"] = []string{"runtime error: index out of range [3] with length 3", "json: cannot unmarshal string into Go struct field Order.total of type float64"}[s.rng.IntN(2)]
+	case status == 401:
+		level, msg = "warn", "invalid or expired token"
+	case status == 429:
+		level, msg = "warn", "rate limit exceeded"
+		fields["limit"] = "100/min"
+	case status >= 400:
+		level, msg = "info", "client error"
+	case latency > 1000:
+		level, msg = "warn", "slow request"
+		fields["threshold_ms"] = 1000
+	}
+	fields["level"], fields["msg"] = level, msg
+	stream := model.StreamStdout
+	if level == "error" {
+		stream = model.StreamStderr
+	}
+	s.add(SvcAPI, end, stream, jsonLine(fields))
+
+	// gateway access log (+ error log for upstream failures)
+	rt := latency/1000 + 0.0004
+	s.add(SvcGateway, end.Add(400*time.Microsecond), model.StreamStdout,
+		fmt.Sprintf(`%s - - [%s] "%s %s HTTP/1.1" %d %d "-" "%s" rt=%.3f uct=0.000 request_id=%s`,
+			s.ip(), end.Format("02/Jan/2006:15:04:05 -0700"), r.method, path, gatewayStatus(status), 120+s.rng.IntN(4800),
+			userAgents[s.rng.IntN(len(userAgents))], rt, rid))
+	if status >= 503 {
+		s.add(SvcGateway, end.Add(300*time.Microsecond), model.StreamStderr,
+			fmt.Sprintf(`%s [error] 29#29: *%d upstream timed out (110: Connection timed out) while reading response header from upstream, client: %s, server: shop.local, request: "%s %s HTTP/1.1", upstream: "http://172.20.0.4:8080%s", request_id: %s`,
+				end.Format("2006/01/02 15:04:05"), 10000+s.rng.IntN(90000), s.ip(), r.method, path, path, rid))
+	}
+
+	// async job
+	if r.enqueue != "" && status < 400 {
+		s.jobSeq++
+		jobTS := end.Add(time.Duration(20+s.rng.IntN(400)) * time.Millisecond)
+		s.workerJob(jobTS, r.enqueue, rid, phase)
+	}
+}
+
+func gatewayStatus(apiStatus int) int {
+	if apiStatus == 503 || apiStatus == 504 {
+		return []int{502, 504}[apiStatus%2]
+	}
+	return apiStatus
+}
+
+func (s *sim) pg(ts time.Time, level, msg string) string {
+	return fmt.Sprintf("%s UTC [%d] %s:  %s", ts.UTC().Format("2006-01-02 15:04:05.000"), s.pid+s.rng.IntN(40), level, msg)
+}
+
+// logrus-style colored text, as emitted on a TTY.
+func (s *sim) logrus(level string, ts time.Time, msg string, kv ...any) string {
+	color := map[string]string{"INFO": "36", "WARN": "33", "ERRO": "31", "DEBU": "37"}[level]
+	out := fmt.Sprintf("\x1b[%sm%s\x1b[0m[%s] %-40s", color, level, ts.UTC().Format("15:04:05.000"), msg)
+	for i := 0; i+1 < len(kv); i += 2 {
+		out += fmt.Sprintf(" \x1b[%sm%s\x1b[0m=%v", color, kv[i], kv[i+1])
+	}
+	return out
+}
+
+func (s *sim) workerJob(ts time.Time, job, rid string, phase Phase) {
+	if phase == PhaseRestartLoop {
+		return // worker is crash-looping; jobs pile up
+	}
+	id := fmt.Sprintf("job_%06d", s.jobSeq%1000000)
+	dur := time.Duration(30+s.rng.ExpFloat64()*180) * time.Millisecond
+	if phase == PhaseErrors && s.rng.Float64() < 0.5 {
+		attempt := 1 + s.rng.IntN(3)
+		s.add(SvcWorker, ts.Add(dur), model.StreamStderr, s.logrus("ERRO", ts.Add(dur), "job failed, will retry",
+			"job", job, "id", id, "attempt", attempt, "error", `"dial tcp 172.20.0.5:5432: connect: connection refused"`, "request_id", rid))
+		return
+	}
+	s.add(SvcWorker, ts, model.StreamStdout, s.logrus("INFO", ts, "job started", "job", job, "id", id, "request_id", rid))
+	if dur > 400*time.Millisecond {
+		s.add(SvcWorker, ts.Add(dur), model.StreamStdout, s.logrus("WARN", ts.Add(dur), "job slow", "job", job, "id", id, "duration", dur.Round(time.Millisecond), "request_id", rid))
+	}
+	s.add(SvcWorker, ts.Add(dur), model.StreamStdout, s.logrus("INFO", ts.Add(dur), "job completed", "job", job, "id", id, "duration", dur.Round(time.Millisecond), "request_id", rid))
+}
+
+// ticks returns the times t = k*every + offset that fall within [t0, t0+dt).
+func ticks(t0 time.Time, dt, every, offset time.Duration) []time.Time {
+	var out []time.Time
+	start := t0.UnixNano()
+	end := start + int64(dt)
+	k := (start - int64(offset) + int64(every) - 1) / int64(every)
+	for t := k*int64(every) + int64(offset); t < end; t += int64(every) {
+		if t >= start {
+			out = append(out, time.Unix(0, t))
+		}
+	}
+	return out
+}
+
+func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
+	for _, t := range ticks(t0, dt, 10*time.Second, 0) {
+		s.add(SvcGateway, t, model.StreamStdout, fmt.Sprintf(`127.0.0.1 - - [%s] "GET /healthz HTTP/1.1" 200 2 "-" "docker-healthcheck" rt=0.000 uct=0.000`, t.Format("02/Jan/2006:15:04:05 -0700")))
+	}
+	for _, t := range ticks(t0, dt, 15*time.Second, 3*time.Second) {
+		s.add(SvcAPI, t, model.StreamStdout, jsonLine(map[string]any{
+			"time": t.UTC().Format(time.RFC3339Nano), "level": "debug", "logger": "db", "msg": "pool stats",
+			"open": 8 + s.rng.IntN(6), "in_use": s.rng.IntN(5), "idle": 4 + s.rng.IntN(4), "wait_count": 0,
+		}))
+	}
+	for _, t := range ticks(t0, dt, 30*time.Second, 7*time.Second) {
+		s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s INFO stats keys=%d hit_rate=%.2f evictions=%d mem_used=%dMB clients=%d",
+			t.Format("2006-01-02T15:04:05.000Z07:00"), 48000+s.rng.IntN(2000), 0.88+s.rng.Float64()*0.08, s.rng.IntN(40), 200+s.rng.IntN(30), 12+s.rng.IntN(6)))
+	}
+	if phase != PhaseRestartLoop {
+		for _, t := range ticks(t0, dt, 20*time.Second, 11*time.Second) {
+			s.add(SvcWorker, t, model.StreamStdout, s.logrus("DEBU", t, "scheduler tick", "queued", s.rng.IntN(12), "workers", 8))
+		}
+	}
+	for _, t := range ticks(t0, dt, 5*time.Minute, 90*time.Second) {
+		s.add(SvcDB, t, model.StreamStderr, s.pg(t, "LOG", "checkpoint starting: time"))
+		done := t.Add(time.Duration(2+s.rng.IntN(20)) * time.Second)
+		s.add(SvcDB, done, model.StreamStderr, s.pg(done, "LOG", fmt.Sprintf("checkpoint complete: wrote %d buffers (%.1f%%); 0 WAL file(s) added, 0 removed, 1 recycled; write=%.3f s, sync=0.004 s, total=%.3f s",
+			500+s.rng.IntN(3000), 3+s.rng.Float64()*10, 1+s.rng.Float64()*20, 2+s.rng.Float64()*20)))
+	}
+	for _, t := range ticks(t0, dt, 7*time.Minute, 200*time.Second) {
+		s.add(SvcDB, t, model.StreamStderr, s.pg(t, "LOG", fmt.Sprintf("automatic vacuum of table \"shop.public.%s\": index scans: 1", []string{"orders", "cart_items", "sessions"}[s.rng.IntN(3)])))
+	}
+	for _, t := range ticks(t0, dt, 11*time.Minute, 400*time.Second) {
+		s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s WARN eviction pressure high used_memory=%dMB maxmemory=256MB policy=allkeys-lru",
+			t.Format("2006-01-02T15:04:05.000Z07:00"), 240+s.rng.IntN(14)))
+	}
+
+	switch phase {
+	case PhaseLatency:
+		for _, t := range ticks(t0, dt, 6*time.Second, 2*time.Second) {
+			s.add(SvcAPI, t, model.StreamStdout, jsonLine(map[string]any{
+				"time": t.UTC().Format(time.RFC3339Nano), "level": "warn", "logger": "db", "msg": "connection pool saturated",
+				"open": 20, "in_use": 18 + s.rng.IntN(3), "wait_count": 10 + s.rng.IntN(60), "wait_duration_ms": 200 + s.rng.IntN(900),
+			}))
+		}
+		for _, t := range ticks(t0, dt, 9*time.Second, 4*time.Second) {
+			s.add(SvcDB, t, model.StreamStderr, s.pg(t, "LOG", fmt.Sprintf("process %d still waiting for ShareLock on transaction %d after 1000.112 ms", s.pid+s.rng.IntN(40), 880000+s.rng.IntN(10000))))
+		}
+	case PhaseErrors:
+		for _, t := range ticks(t0, dt, 4*time.Second, time.Second) {
+			s.add(SvcDB, t, model.StreamStderr, s.pg(t, "ERROR", "canceling statement due to statement timeout"))
+		}
+		for _, t := range ticks(t0, dt, 10*time.Second, 5*time.Second) {
+			s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s ERROR upstream refresh failed key=\"products:list\" error=\"context deadline exceeded\" stale_served=true",
+				t.Format("2006-01-02T15:04:05.000Z07:00")))
+		}
+	case PhaseRestartLoop:
+		s.crashLoop(t0, dt)
+	}
+}
+
+// crashLoop emits a worker crash every 15s (panic + stack trace) followed by a restart banner.
+func (s *sim) crashLoop(t0 time.Time, dt time.Duration) {
+	for _, t := range ticks(t0, dt, 15*time.Second, 0) {
+		s.add(SvcWorker, t, model.StreamStdout, s.logrus("INFO", t, "starting worker", "version", "1.8.2", "commit", "9f3c2ab", "concurrency", 8))
+		t1 := t.Add(400 * time.Millisecond)
+		s.add(SvcWorker, t1, model.StreamStdout, s.logrus("INFO", t1, "connected to queue", "broker", "redis://cache:6379/2", "backlog", 300+s.rng.IntN(900)))
+		t2 := t.Add(1200 * time.Millisecond)
+		s.add(SvcWorker, t2, model.StreamStdout, s.logrus("WARN", t2, "replaying unacked jobs", "count", 40+s.rng.IntN(80)))
+	}
+	for _, t := range ticks(t0, dt, 15*time.Second, 9*time.Second) {
+		s.restarts++
+		stack := []string{
+			"panic: runtime error: invalid memory address or nil pointer dereference",
+			"[signal SIGSEGV: segmentation violation code=0x1 addr=0x18 pc=0x8f2c1a]",
+			"",
+			fmt.Sprintf("goroutine %d [running]:", 30+s.rng.IntN(40)),
+			"main.(*Processor).applyDiscount(0xc0001a2000, 0x0)",
+			"\t/app/internal/processor/discount.go:118 +0x1a",
+			"main.(*Processor).handle(0xc0001a2000, {0xa1b2c0, 0xc000412000})",
+			"\t/app/internal/processor/processor.go:74 +0x2f4",
+			"main.(*Pool).run.func1()",
+			"\t/app/internal/pool/pool.go:52 +0x8c",
+			"created by main.(*Pool).run in goroutine 1",
+			"\t/app/internal/pool/pool.go:47 +0x45",
+		}
+		for i, l := range stack {
+			if l == "" {
+				continue
+			}
+			ts := t.Add(time.Duration(i) * time.Microsecond)
+			s.add(SvcWorker, ts, model.StreamStderr, l)
+		}
+	}
+}

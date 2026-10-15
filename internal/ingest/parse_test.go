@@ -40,6 +40,8 @@ func TestDetectLevel(t *testing.T) {
 		{"W1015 12:00:00.000000    1 controller.go:42] slow", model.LevelWarn},
 		{"panic: runtime error: index out of range", model.LevelFatal},
 		{"GET /health 200 1.2ms", model.LevelUnknown},
+		{"ERRO[0042] job failed", model.LevelError},
+		{"DEBU[0001] tick", model.LevelDebug},
 		{"Information is power", model.LevelUnknown},
 	}
 	for _, c := range cases {

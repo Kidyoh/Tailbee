@@ -191,12 +191,13 @@ func levelFromFields(f map[string]string) model.Level {
 }
 
 var levelWords = map[string]model.Level{
-	"TRACE": model.LevelTrace, "TRC": model.LevelTrace,
-	"DEBUG": model.LevelDebug, "DBG": model.LevelDebug,
+	// logrus abbreviates to four letters on a TTY (DEBU, ERRO, FATA, ...).
+	"TRACE": model.LevelTrace, "TRC": model.LevelTrace, "TRAC": model.LevelTrace,
+	"DEBUG": model.LevelDebug, "DBG": model.LevelDebug, "DEBU": model.LevelDebug,
 	"INFO": model.LevelInfo, "INF": model.LevelInfo, "NOTICE": model.LevelInfo, "LOG": model.LevelInfo,
 	"WARN": model.LevelWarn, "WARNING": model.LevelWarn, "WRN": model.LevelWarn,
-	"ERROR": model.LevelError, "ERR": model.LevelError, "CRIT": model.LevelError, "CRITICAL": model.LevelError, "SEVERE": model.LevelError,
-	"FATAL": model.LevelFatal, "PANIC": model.LevelFatal, "EMERG": model.LevelFatal, "FTL": model.LevelFatal,
+	"ERROR": model.LevelError, "ERR": model.LevelError, "ERRO": model.LevelError, "CRIT": model.LevelError, "CRITICAL": model.LevelError, "SEVERE": model.LevelError,
+	"FATAL": model.LevelFatal, "FATA": model.LevelFatal, "PANIC": model.LevelFatal, "PANI": model.LevelFatal, "EMERG": model.LevelFatal, "FTL": model.LevelFatal,
 }
 
 // DetectLevel guesses a level from free text. It looks at the beginning of the line for
