@@ -109,6 +109,20 @@ func TestRequestIDFromText(t *testing.T) {
 	}
 }
 
+func TestAccessLogLevel(t *testing.T) {
+	cases := map[string]model.Level{
+		`10.0.0.1 - - [15/Oct/2026:20:14:29 +0000] "GET /api HTTP/1.1" 200 512 "-" "curl"`:  model.LevelInfo,
+		`10.0.0.1 - - [15/Oct/2026:20:14:29 +0000] "GET /x HTTP/2.0" 404 0 "-" "curl"`:      model.LevelWarn,
+		`10.0.0.1 - - [15/Oct/2026:20:14:29 +0000] "POST /pay HTTP/1.1" 502 157 "-" "curl"`: model.LevelError,
+		`client sent HTTP/1.1 upgrade`: model.LevelUnknown,
+	}
+	for in, want := range cases {
+		if got := Parse(in).Level; got != want {
+			t.Errorf("Parse(%q).Level = %v, want %v", in, got, want)
+		}
+	}
+}
+
 func TestParseANSILevel(t *testing.T) {
 	p := Parse("\x1b[31mERROR\x1b[0m worker crashed")
 	if p.Level != model.LevelError || p.Plain != "ERROR worker crashed" {

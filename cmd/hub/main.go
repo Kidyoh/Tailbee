@@ -1,0 +1,243 @@
+// Command koozle runs the Koozle hub: Docker log discovery, ingest, storage, API and UI in
+// a single process.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/kidyoh/koozle/internal/api"
+	"github.com/kidyoh/koozle/internal/config"
+	"github.com/kidyoh/koozle/internal/demo"
+	"github.com/kidyoh/koozle/internal/docker"
+	"github.com/kidyoh/koozle/internal/ingest"
+	"github.com/kidyoh/koozle/internal/metrics"
+	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/server"
+	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/koozle/internal/storage/sqlite"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+func main() {
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	var err error
+	switch cmd {
+	case "", "serve":
+		err = serve()
+	case "openapi":
+		err = printOpenAPI()
+	case "healthcheck":
+		err = healthcheck()
+	case "version", "--version", "-v":
+		fmt.Println(version)
+	case "help", "--help", "-h":
+		fmt.Println("usage: koozle [serve|openapi|healthcheck|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.")
+	default:
+		err = fmt.Errorf("unknown command %q", cmd)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "koozle:", err)
+		os.Exit(1)
+	}
+}
+
+func printOpenAPI() error {
+	b, err := json.MarshalIndent(api.Spec(), "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(string(b))
+	return err
+}
+
+// healthcheck lets the distroless image run a HEALTHCHECK without curl.
+func healthcheck() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	host, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return err
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func newLogger(cfg config.Config) *slog.Logger {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
+		level = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	if strings.EqualFold(cfg.LogFormat, "json") {
+		return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, opts))
+}
+
+func retentionPolicy(cfg config.Config) storage.RetentionPolicy {
+	p := storage.RetentionPolicy{MaxAge: time.Duration(cfg.Retention.MaxAge), MaxBytes: int64(cfg.Retention.MaxSize)}
+	for _, r := range cfg.Retention.Rules {
+		p.Rules = append(p.Rules, storage.RetentionRule{Container: r.Container, Label: r.Label, MaxAge: time.Duration(r.MaxAge)})
+	}
+	return p
+}
+
+func serve() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg)
+	slog.SetDefault(log)
+	started := time.Now()
+
+	// Bind first so a port conflict fails fast, before any background work starts.
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	store, err := sqlite.Open(cfg.DataDir, log)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	defer store.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reg := registry.New()
+	hub := ingest.NewHub()
+	meter := ingest.NewMeter()
+	pipe := ingest.NewPipeline(ingest.Config{}, store, hub, meter, log)
+
+	// The pipeline outlives producers so it can drain on shutdown.
+	pipeCtx, stopPipe := context.WithCancel(context.Background())
+	pipeDone := make(chan struct{})
+	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
+
+	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log}
+
+	var watcherDone chan struct{}
+	if cfg.Docker.Enabled {
+		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel}, reg, store, pipe, log)
+		if err != nil {
+			log.Warn("docker: client init failed; live discovery disabled", "err", err)
+		} else {
+			deps.DockerStatus = func() *docker.Status { s := w.Status(); return &s }
+			watcherDone = make(chan struct{})
+			go func() { w.Run(ctx); close(watcherDone) }()
+		}
+	}
+
+	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)
+	deps.Demo = dm
+	if cfg.Demo.Enabled {
+		if err := dm.Start(ctx); err != nil {
+			log.Error("demo: start failed", "err", err)
+		}
+	}
+
+	go maintenance(ctx, store, deps.Retention, log)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           server.New(deps),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	log.Info("koozle ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
+		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "startup", time.Since(started).Round(time.Millisecond))
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Error("http server failed", "err", err)
+		}
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+	stop()
+	dm.Stop()
+	if watcherDone != nil {
+		<-watcherDone
+	}
+	stopPipe()
+	<-pipeDone
+	return nil
+}
+
+func displayAddr(a net.Addr) string {
+	s := a.String()
+	if strings.HasPrefix(s, "[::]") {
+		return "localhost" + strings.TrimPrefix(s, "[::]")
+	}
+	if strings.HasPrefix(s, "0.0.0.0") {
+		return "localhost" + strings.TrimPrefix(s, "0.0.0.0")
+	}
+	return s
+}
+
+// maintenance applies retention hourly and refreshes storage gauges.
+func maintenance(ctx context.Context, store storage.Store, policy storage.RetentionPolicy, log *slog.Logger) {
+	apply := func() {
+		if err := store.ApplyRetention(ctx, policy, time.Now()); err != nil && ctx.Err() == nil {
+			log.Error("retention failed", "err", err)
+		}
+	}
+	apply()
+	retention := time.NewTicker(time.Hour)
+	defer retention.Stop()
+	gauges := time.NewTicker(30 * time.Second)
+	defer gauges.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-retention.C:
+			apply()
+		case <-gauges.C:
+			if st, err := store.Stats(ctx); err == nil {
+				metrics.StorageBytes.Set(float64(st.Bytes))
+				if policy.MaxBytes > 0 && st.Bytes > policy.MaxBytes {
+					apply()
+				}
+			}
+		}
+	}
+}

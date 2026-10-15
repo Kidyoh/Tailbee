@@ -43,9 +43,11 @@ type Watcher struct {
 
 	hostName string
 
-	mu      sync.Mutex
-	readers map[string]context.CancelFunc // docker ID -> cancel
-	sources map[string]int64              // docker ID -> source ID
+	mu        sync.Mutex
+	connected bool
+	lastErr   string
+	readers   map[string]context.CancelFunc // docker ID -> cancel
+	sources   map[string]int64              // docker ID -> source ID
 }
 
 // New connects to the Docker daemon. It does not start watching.
@@ -79,6 +81,31 @@ func (w *Watcher) Ping(ctx context.Context) (string, error) {
 	return info.Info.Name, nil
 }
 
+// Status describes the daemon connection.
+type Status struct {
+	Connected bool   `json:"connected"`
+	Host      string `json:"host,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Readers   int    `json:"readers"`
+}
+
+// Status returns the current connection state.
+func (w *Watcher) Status() Status {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return Status{Connected: w.connected, Host: w.hostName, Error: w.lastErr, Readers: len(w.readers)}
+}
+
+func (w *Watcher) setStatus(connected bool, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.connected = connected
+	w.lastErr = ""
+	if err != nil {
+		w.lastErr = err.Error()
+	}
+}
+
 // Run syncs containers and follows events until ctx is cancelled, reconnecting on errors.
 func (w *Watcher) Run(ctx context.Context) {
 	backoff := time.Second
@@ -87,6 +114,7 @@ func (w *Watcher) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			break
 		}
+		w.setStatus(false, err)
 		w.log.Warn("docker: connection lost, retrying", "err", err, "in", backoff)
 		select {
 		case <-time.After(backoff):
@@ -106,7 +134,10 @@ func (w *Watcher) runOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	w.mu.Lock()
 	w.hostName = host
+	w.mu.Unlock()
+	w.setStatus(true, nil)
 
 	// Subscribe before listing so nothing that happens in between is missed.
 	evCtx, cancel := context.WithCancel(ctx)
@@ -184,7 +215,10 @@ func (w *Watcher) sync(ctx context.Context, dockerID string) {
 		w.log.Debug("docker: inspect failed", "id", short(dockerID), "err", err)
 		return
 	}
-	c := toContainer(res.Container, w.hostName)
+	w.mu.Lock()
+	host := w.hostName
+	w.mu.Unlock()
+	c := toContainer(res.Container, host)
 	src, err := w.store.UpsertSource(ctx, &c)
 	if err != nil {
 		w.log.Error("docker: register container", "name", c.Name, "err", err)

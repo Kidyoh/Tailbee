@@ -46,6 +46,9 @@ func Parse(raw string) Parsed {
 	if p.Level == model.LevelUnknown {
 		p.Level = DetectLevel(p.Plain)
 	}
+	if p.Level == model.LevelUnknown {
+		p.Level = accessLogLevel(p.Plain)
+	}
 	if p.RequestID == "" {
 		p.RequestID = requestIDFromText(p.Plain)
 	}
@@ -313,4 +316,29 @@ func requestIDFromText(plain string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// accessLogLevel derives a level from the status code of a combined/common access log line
+// (`"GET /path HTTP/1.1" 502 ...`): 5xx is an error, 4xx a warning, anything else info.
+func accessLogLevel(plain string) model.Level {
+	i := strings.Index(plain, " HTTP/")
+	if i < 0 {
+		return model.LevelUnknown
+	}
+	rest := plain[i+6:]
+	q := strings.IndexByte(rest, '"')
+	if q < 0 || q > 4 || len(rest) < q+5 || rest[q+1] != ' ' {
+		return model.LevelUnknown
+	}
+	code := rest[q+2 : q+5]
+	if !isDigits(code) {
+		return model.LevelUnknown
+	}
+	switch code[0] {
+	case '5':
+		return model.LevelError
+	case '4':
+		return model.LevelWarn
+	}
+	return model.LevelInfo
 }
