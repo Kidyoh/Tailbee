@@ -449,6 +449,9 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		req.GroupBy = storage.GroupByLevel
 	}
 	step := PickStep(to.Sub(from), req.Buckets)
+	// Buckets are aligned to round boundaries, but only data inside [rangeFrom, to) counts,
+	// so the first bucket may be partial.
+	rangeFrom := from
 	from = from.Truncate(step)
 	n := int((to.Sub(from) + step - 1) / step)
 	h := &storage.Histogram{From: from, Step: step, Counts: map[string][]int64{}, Total: make([]int64, n)}
@@ -481,7 +484,7 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		where := strings.ReplaceAll(c.clause(), "l.source_id", "source_id")
 		where = strings.ReplaceAll(where, "l.level", "level")
 		stepSec := int64(step / time.Second)
-		args := append([]any{from.Unix(), stepSec, from.Unix(), to.Unix()}, c.args...)
+		args := append([]any{from.Unix(), stepSec, rangeFrom.Unix(), to.Unix()}, c.args...)
 		rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM rollups
 			WHERE bucket >= ? AND bucket < ? AND `+where+` GROUP BY 1, 2, 3`, args...)
 		if err != nil {
@@ -499,11 +502,11 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		return h, rows.Err()
 	}
 
-	c = s.compile(req.Query, from, to)
+	c = s.compile(req.Query, rangeFrom, to)
 	if len(c.regex) > 0 {
-		return s.histogramScan(ctx, req.Query, from, to, h, add, keyOf)
+		return s.histogramScan(ctx, req.Query, rangeFrom, to, h, add, keyOf)
 	}
-	for _, sh := range s.shardsDesc(from, to) {
+	for _, sh := range s.shardsDesc(rangeFrom, to) {
 		args := append([]any{from.UnixNano(), int64(step)}, c.args...)
 		rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM logs l WHERE `+c.clause()+` GROUP BY 1, 2, 3`, args...)
 		if err != nil {
@@ -598,7 +601,13 @@ func (s *Store) Fields(ctx context.Context, req storage.SearchRequest) (*storage
 		}
 		out.Fields = append(out.Fields, fs)
 	}
+	// Low-cardinality fields (status, route, level) are the useful facets; nearly-unique
+	// ones (timestamps, IDs) go last.
+	unique := func(f storage.FieldStat) bool { return f.Distinct > 50 && f.Distinct*2 > f.Count }
 	sort.Slice(out.Fields, func(i, j int) bool {
+		if ui, uj := unique(out.Fields[i]), unique(out.Fields[j]); ui != uj {
+			return uj
+		}
 		if out.Fields[i].Count != out.Fields[j].Count {
 			return out.Fields[i].Count > out.Fields[j].Count
 		}

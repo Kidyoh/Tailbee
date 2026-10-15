@@ -247,6 +247,32 @@ func TestHistogram(t *testing.T) {
 	}
 }
 
+// Bucket alignment must not pull in data from before the requested range.
+func TestHistogramRespectsRangeStart(t *testing.T) {
+	f := newFixture(t)
+	for i := 0; i < 90; i++ {
+		f.write(f.api, base.Add(time.Duration(i)*time.Minute), "INFO tick")
+	}
+	ctx := context.Background()
+	from, to := base.Add(45*time.Minute), base.Add(90*time.Minute)
+	for _, q := range []string{"", "tick", "/tick/"} {
+		pq, _ := query.Parse(q, base)
+		for _, buckets := range []int{1, 7, 100} {
+			h, err := f.s.Histogram(ctx, storage.HistogramRequest{Query: pq, From: from, To: to, Buckets: buckets})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sum int64
+			for _, v := range h.Total {
+				sum += v
+			}
+			if sum != 45 {
+				t.Errorf("q=%q buckets=%d: sum = %d, want 45", q, buckets, sum)
+			}
+		}
+	}
+}
+
 func TestPickStep(t *testing.T) {
 	cases := map[time.Duration]time.Duration{
 		time.Minute:        time.Second,
