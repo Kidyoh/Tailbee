@@ -1,0 +1,121 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const DEMO = "http://localhost:7171";
+const EMPTY = "http://localhost:7172";
+
+/** Waits until the app shell has rendered (the router mounts it after the first route loads). */
+async function ready(page: Page) {
+  await expect(page.getByRole("navigation", { name: "Main" }).first()).toBeVisible();
+}
+
+test.describe("demo instance", () => {
+  test("overview shows KPIs, volume chart and containers", async ({ page }) => {
+    await page.goto(DEMO + "/");
+    const kpis = page.getByLabel("Key metrics");
+    await expect(kpis.getByText("Containers", { exact: true })).toBeVisible();
+    await expect(kpis.getByText("lines/s")).toBeVisible();
+    await expect(page.getByRole("figure", { name: "Log volume by level over time" })).toBeVisible();
+    for (const name of ["api", "worker", "db", "cache", "gateway"]) {
+      await expect(page.getByRole("tree", { name: "Containers" }).getByText(name, { exact: true })).toBeVisible();
+    }
+  });
+
+  test("live tail streams, pauses and opens context", async ({ page }) => {
+    await page.goto(DEMO + "/logs?c=api");
+    const grid = page.getByRole("grid", { name: "Live log stream" });
+    const rows = grid.getByRole("row");
+    await expect(rows.first()).toBeVisible();
+
+    // new lines arrive while live
+    const footer = page.locator("footer").filter({ hasText: "lines" });
+    const count = async () => Number((await footer.getByText(/lines$/).first().innerText()).replace(/[^\d]/g, ""));
+    const before = await count();
+    await expect.poll(count, { timeout: 8000 }).toBeGreaterThan(before);
+
+    // pause stops the view from growing
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect(footer.getByText(/Paused/)).toBeVisible();
+    const paused = await count();
+    await page.waitForTimeout(1500);
+    expect(await count()).toBe(paused);
+    await page.keyboard.press("Space");
+    await expect(footer.getByText("Live", { exact: true })).toBeVisible();
+
+    // context drawer
+    await rows.nth(3).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByText("Surrounding lines")).toBeVisible();
+    await expect(drawer.getByRole("radio", { name: "All containers" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  });
+
+  test("explore search, field filter and query errors", async ({ page }) => {
+    await page.goto(DEMO + "/explore");
+    const input = page.getByLabel("Search query");
+    await input.fill('container:api "request completed"');
+    await input.press("Enter");
+    await expect(page).toHaveURL(/q=container/);
+    const results = page.getByRole("grid", { name: "Search results" });
+    await expect(results.getByRole("row").first()).toContainText("request completed");
+    await expect(page.getByText(/matching lines/)).toBeVisible();
+
+    // clicking a field value adds a filter
+    const fields = page.getByRole("complementary", { name: "Fields" });
+    const method = fields.getByRole("button", { name: "method", exact: true });
+    if ((await method.getAttribute("aria-expanded")) !== "true") await method.click();
+    await fields.getByRole("button", { name: /^GET/ }).first().click();
+    await expect(page).toHaveURL(/method%3AGET|method:GET/);
+
+    // syntax errors are reported inline
+    await input.fill("level:nope");
+    await input.press("Enter");
+    await expect(page.getByText(/unknown level/)).toBeVisible();
+  });
+
+  test("autocomplete suggests containers", async ({ page }) => {
+    await page.goto(DEMO + "/explore");
+    const input = page.getByLabel("Search query");
+    await input.click();
+    await input.pressSequentially("container:wo");
+    const list = page.getByRole("listbox");
+    await expect(list.getByRole("option", { name: /worker/ })).toBeVisible();
+    await input.press("Tab");
+    await expect(input).toHaveValue("container:worker ");
+  });
+
+  test("command palette navigates", async ({ page }) => {
+    await page.goto(DEMO + "/");
+    await ready(page);
+    await page.keyboard.press("Control+K");
+    const palette = page.getByRole("dialog");
+    await palette.getByPlaceholder(/Search logs/).fill("level:error");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/explore\?q=level%3Aerror|\/explore\?q=level:error/);
+  });
+
+  test("keyboard shortcuts and theme toggle", async ({ page }) => {
+    await page.goto(DEMO + "/");
+    await ready(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("l");
+    await expect(page).toHaveURL(/\/logs/);
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+    await page.keyboard.press("t");
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(!dark);
+  });
+});
+
+test.describe("empty instance", () => {
+  test("explains how to connect Docker and starts demo mode", async ({ page }) => {
+    await page.goto(EMPTY + "/");
+    await expect(page.getByRole("heading", { name: "Connect Koozle to Docker" })).toBeVisible();
+    await expect(page.getByText("/var/run/docker.sock:/var/run/docker.sock:ro")).toBeVisible();
+    await page.getByRole("button", { name: "Try demo mode" }).click();
+    await expect(page.getByText("Demo mode.")).toBeVisible();
+    await expect(page.getByLabel("Key metrics")).toBeVisible();
+  });
+});

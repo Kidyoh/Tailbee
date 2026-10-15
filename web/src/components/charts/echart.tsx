@@ -61,5 +61,11 @@ export function EChart({ option, className, ariaLabel, onBrush, onClick }: Props
     }
   }, [option, onBrush]);
 
-  return <div ref={el} role="img" aria-label={ariaLabel} className={cn("h-full w-full", onBrush && "cursor-crosshair", className)} />;
+  // ECharts' aria module writes a generated data description onto the inner element; the
+  // outer figure carries the human label.
+  return (
+    <div role="figure" aria-label={ariaLabel} className={cn("h-full w-full", onBrush && "cursor-crosshair", className)}>
+      <div ref={el} className="h-full w-full" />
+    </div>
+  );
 }

@@ -603,7 +603,7 @@ func (s *Store) Fields(ctx context.Context, req storage.SearchRequest) (*storage
 	}
 	// Low-cardinality fields (status, route, level) are the useful facets; nearly-unique
 	// ones (timestamps, IDs) go last.
-	unique := func(f storage.FieldStat) bool { return f.Distinct > 50 && f.Distinct*2 > f.Count }
+	unique := func(f storage.FieldStat) bool { return f.Distinct > 50 && f.Distinct*3 > f.Count }
 	sort.Slice(out.Fields, func(i, j int) bool {
 		if ui, uj := unique(out.Fields[i]), unique(out.Fields[j]); ui != uj {
 			return uj
