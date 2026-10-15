@@ -12,7 +12,7 @@ func TestMeter(t *testing.T) {
 	m := NewMeter()
 	m.nowFunc = func() time.Time { return clock }
 	for s := 0; s < 10; s++ {
-		batch := []model.Entry{{SourceID: 1, Level: model.LevelInfo}, {SourceID: 2, Level: model.LevelError}}
+		batch := []model.Entry{{SourceID: 1, Level: model.LevelInfo, TS: clock}, {SourceID: 2, Level: model.LevelError}}
 		m.Observe(batch)
 		clock = clock.Add(time.Second)
 	}
@@ -28,5 +28,16 @@ func TestMeter(t *testing.T) {
 	clock = clock.Add(meterSeconds * time.Second)
 	if total, _, _ := m.Rates(10); total != 0 {
 		t.Fatalf("stale rate = %v", total)
+	}
+}
+
+func TestMeterBucketsByEntryTime(t *testing.T) {
+	clock := time.Unix(2_000_000, 0)
+	m := NewMeter()
+	m.nowFunc = func() time.Time { return clock }
+	m.Observe([]model.Entry{{TS: clock.Add(-30 * time.Second)}, {TS: clock.Add(-30 * time.Second)}, {TS: clock}})
+	series := m.Series(40)
+	if series[10].Total != 2 { // now-30s
+		t.Fatalf("series = %+v", series[8:12])
 	}
 }

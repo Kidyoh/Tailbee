@@ -29,6 +29,9 @@ type Options struct {
 	Backfill int
 	// IgnoreLabel excludes containers carrying this label (set to "false" to keep them).
 	IgnoreLabel string
+	// SelfID, when set, is the ID prefix of the container Koozle itself runs in; its logs are
+	// skipped to avoid a feedback loop. Docker sets the hostname to the short container ID.
+	SelfID string
 }
 
 // Watcher keeps the registry in sync with the Docker daemon and runs one log reader per
@@ -149,7 +152,7 @@ func (w *Watcher) runOnce(ctx context.Context) error {
 		return err
 	}
 	for _, s := range list.Items {
-		if w.ignored(s.Labels) {
+		if w.ignored(s.Labels) || w.isSelf(s.ID) {
 			continue
 		}
 		w.sync(ctx, s.ID)
@@ -179,6 +182,10 @@ func (w *Watcher) ignored(labels map[string]string) bool {
 	return ok && v != "false"
 }
 
+func (w *Watcher) isSelf(id string) bool {
+	return len(w.opts.SelfID) >= 12 && strings.HasPrefix(id, w.opts.SelfID)
+}
+
 func (w *Watcher) handleEvent(ctx context.Context, m events.Message) {
 	id := m.Actor.ID
 	action := string(m.Action)
@@ -192,7 +199,7 @@ func (w *Watcher) handleEvent(ctx context.Context, m events.Message) {
 	case m.Action == events.ActionStart, m.Action == events.ActionDie, m.Action == events.ActionStop,
 		m.Action == events.ActionRestart, m.Action == events.ActionRename, m.Action == events.ActionPause,
 		m.Action == events.ActionUnPause, m.Action == events.ActionCreate, m.Action == events.ActionOOM:
-		if w.ignored(m.Actor.Attributes) {
+		if w.ignored(m.Actor.Attributes) || w.isSelf(id) {
 			return
 		}
 		w.sync(ctx, id)

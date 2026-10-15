@@ -7,9 +7,9 @@ services:
       dockerfile: deploy/Dockerfile
     container_name: koozle
     restart: unless-stopped
-    # The socket is root-owned; run as root (read-only mount) or add the docker group GID
-    # with `group_add: ["<gid of /var/run/docker.sock>"]` instead.
-    user: "0:0"
+    # Runs as root by default (the socket is root-owned). To run unprivileged instead:
+    # user: "65532"
+    # group_add: ["<gid of /var/run/docker.sock>"]
     ports:
       - "7070:7070"
     volumes:

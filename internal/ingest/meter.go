@@ -48,11 +48,18 @@ func (m *Meter) Observe(entries []model.Entry) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := m.slot(m.nowFunc().Unix())
-	if s.sources == nil {
-		s.sources = map[int64]int64{}
-	}
+	// Count each line in the second it was logged (not when it arrived), so a burst of
+	// recent backfill doesn't show up as a spike.
+	now := m.nowFunc().Unix()
 	for i := range entries {
+		sec := entries[i].TS.Unix()
+		if sec > now || sec <= now-meterSeconds+1 || entries[i].TS.IsZero() {
+			sec = now
+		}
+		s := m.slot(sec)
+		if s.sources == nil {
+			s.sources = map[int64]int64{}
+		}
 		s.total++
 		s.levels[entries[i].Level]++
 		s.sources[entries[i].SourceID]++

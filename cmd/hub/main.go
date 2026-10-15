@@ -149,7 +149,8 @@ func serve() error {
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
-		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel}, reg, store, pipe, log)
+		self, _ := os.Hostname() // the short container ID when running in Docker
+		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, reg, store, pipe, log)
 		if err != nil {
 			log.Warn("docker: client init failed; live discovery disabled", "err", err)
 		} else {
