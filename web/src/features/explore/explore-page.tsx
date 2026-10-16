@@ -1,7 +1,8 @@
 import { useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { AlertTriangle, BellPlus, Bookmark, BookmarkPlus, PanelLeft, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { VolumeChart } from "@/components/charts/volume-chart";
+import { TimeSeriesChart } from "@/components/charts/time-series";
+import { levelTimeData } from "@/lib/intel";
 import { escapeRegExp, type Highlight } from "@/components/log/message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -104,18 +105,24 @@ export function ExplorePage() {
           </div>
           <SavedSearchMenu current={q} onLoad={submit} />
           <SaveSearchButton query={q} />
-          <Tooltip content="Alerts from searches arrive in milestone 2">
-            <span tabIndex={0} className="mt-1 hidden lg:inline-flex">
-              <Button variant="ghost" disabled>
-                <BellPlus />
-                Create alert
-              </Button>
-            </span>
+          <Tooltip content="Alert when this query matches too many (or too few) lines">
+            <Button variant="ghost" className="mt-1 hidden lg:inline-flex" onClick={() => void navigate({ to: "/alerts", search: { tab: "rules", newQuery: q || "level:>=error" } })}>
+              <BellPlus />
+              Create alert
+            </Button>
           </Tooltip>
         </div>
         <div className="h-[132px]">
           {hist.data ? (
-            <VolumeChart data={hist.data} kind="bar" onRangeSelect={setAbsolute} onBucketClick={(ts, step) => setAbsolute(ts, ts + step)} ariaLabel="Matching lines over time" />
+            <TimeSeriesChart
+              data={levelTimeData(hist.data)}
+              mode="bar"
+              height={132}
+              onRangeSelect={setAbsolute}
+              onBucketClick={(ts, step) => setAbsolute(ts, ts + step)}
+              ariaLabel="Matching lines over time"
+              tooltipExtra={() => (hist.data && hist.data.sampleRate > 1 ? <div className="text-fg-subtle">Estimated from a 1/{hist.data.sampleRate} sample</div> : null)}
+            />
           ) : hist.isError ? (
             <div className="flex h-full items-center justify-center text-xs text-fg-subtle">No histogram for this query</div>
           ) : (

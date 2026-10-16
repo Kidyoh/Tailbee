@@ -202,12 +202,37 @@ func (s *Store) TemplateCounts(ctx context.Context, req storage.TemplateCountsRe
 	}
 	from := req.From.Truncate(step)
 	n := int((req.To.Sub(from) + step - 1) / step)
-	table, lower := "template_rollups", req.From.Truncate(time.Minute).Unix()
+	out := &storage.TemplateCounts{From: from, Step: step, Buckets: n, Series: map[int64][]int64{}, Totals: map[int64]int64{}}
+	lo, hi := req.From.Truncate(time.Minute), req.To
+	// Whole hours inside the range come from the hourly rollups; the ragged edges (and any
+	// range with sub-hour buckets) from the minute rollups, so partial hours are never
+	// counted in full.
 	if step >= time.Hour && step%time.Hour == 0 {
-		table, lower = "template_rollups_hourly", req.From.Truncate(time.Hour).Unix()
+		hLo := lo.Truncate(time.Hour)
+		if hLo.Before(lo) {
+			hLo = hLo.Add(time.Hour)
+		}
+		hHi := hi.Truncate(time.Hour)
+		if hHi.After(hLo) {
+			if err := s.addTemplateCounts(ctx, out, "template_rollups", req, lo, hLo); err != nil {
+				return nil, err
+			}
+			if err := s.addTemplateCounts(ctx, out, "template_rollups_hourly", req, hLo, hHi); err != nil {
+				return nil, err
+			}
+			return out, s.addTemplateCounts(ctx, out, "template_rollups", req, hHi, hi)
+		}
+	}
+	return out, s.addTemplateCounts(ctx, out, "template_rollups", req, lo, hi)
+}
+
+// addTemplateCounts adds the rows of one rollup table in [lo, hi) to out's buckets.
+func (s *Store) addTemplateCounts(ctx context.Context, out *storage.TemplateCounts, table string, req storage.TemplateCountsRequest, lo, hi time.Time) error {
+	if !hi.After(lo) {
+		return nil
 	}
 	where := "bucket >= ? AND bucket < ?"
-	args := []any{from.Unix(), int64(step / time.Second), lower, req.To.Unix()}
+	args := []any{out.From.Unix(), int64(out.Step / time.Second), lo.Unix(), hi.Unix()}
 	if len(req.TemplateIDs) > 0 {
 		where += fmt.Sprintf(" AND template_id IN (%s)", placeholders(len(req.TemplateIDs)))
 		args = append(args, int64Args(req.TemplateIDs)...)
@@ -218,27 +243,26 @@ func (s *Store) TemplateCounts(ctx context.Context, req storage.TemplateCountsRe
 	}
 	rows, err := s.meta.QueryContext(ctx, `SELECT template_id, (bucket - ?) / ?, sum(count) FROM `+table+` WHERE `+where+` GROUP BY 1, 2`, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	out := &storage.TemplateCounts{From: from, Step: step, Buckets: n, Series: map[int64][]int64{}, Totals: map[int64]int64{}}
 	for rows.Next() {
 		var id, b, c int64
 		if err := rows.Scan(&id, &b, &c); err != nil {
-			return nil, err
+			return err
 		}
-		if b < 0 || int(b) >= n {
+		if b < 0 || int(b) >= out.Buckets {
 			continue
 		}
 		series := out.Series[id]
 		if series == nil {
-			series = make([]int64, n)
+			series = make([]int64, out.Buckets)
 			out.Series[id] = series
 		}
 		series[b] += c
 		out.Totals[id] += c
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // ---- events ----
@@ -531,9 +555,14 @@ func (s *Store) Rules(ctx context.Context) ([]storage.AlertRule, error) {
 	return scanDocs(rows, func(r *storage.AlertRule, id int64) { r.ID = id })
 }
 
-// AddAlertEvent appends to the alert history.
+// AddAlertEvent appends to the alert history, or updates the entry when ev already has an
+// ID (deliveries to further channels are recorded on the same entry).
 func (s *Store) AddAlertEvent(ctx context.Context, ev *storage.AlertEvent) error {
 	data, _ := json.Marshal(ev)
+	if ev.ID != 0 {
+		_, err := s.meta.ExecContext(ctx, `UPDATE alert_history SET status = ?, data = ? WHERE id = ?`, ev.Status, string(data), ev.ID)
+		return err
+	}
 	return s.meta.QueryRowContext(ctx, `INSERT INTO alert_history(ts, rule_id, status, data) VALUES(?,?,?,?) RETURNING id`,
 		nanos(ev.TS), ev.RuleID, ev.Status, string(data)).Scan(&ev.ID)
 }

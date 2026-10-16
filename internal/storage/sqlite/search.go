@@ -314,6 +314,11 @@ func scanEntry(rows interface{ Scan(...any) error }) (model.Entry, error) {
 	return e, nil
 }
 
+// ftsJoin drives text queries from the FTS index. CROSS JOIN pins the join order: left to
+// itself, SQLite may prefer walking logs_source_ts and probing the FTS MATCH once per row,
+// which re-evaluates the phrase query each time and is orders of magnitude slower.
+const ftsJoin = "logs_fts CROSS JOIN logs l ON l.id = logs_fts.rowid"
+
 // Search returns matching entries newest first, walking day shards until the page is full.
 func (s *Store) Search(ctx context.Context, req storage.SearchRequest) (*storage.SearchResult, error) {
 	limit := req.Limit
@@ -364,7 +369,7 @@ func (s *Store) Search(ctx context.Context, req storage.SearchRequest) (*storage
 					args = append(args, cursor.ID)
 				}
 				args = append([]any{c.match}, append(args, pageSize)...)
-				sqlText = "SELECT " + selectCols + " FROM logs_fts JOIN logs l ON l.id = logs_fts.rowid WHERE logs_fts MATCH ? AND " + where +
+				sqlText = "SELECT " + selectCols + " FROM " + ftsJoin + " WHERE logs_fts MATCH ? AND " + where +
 					" ORDER BY logs_fts.rowid DESC LIMIT ?"
 			} else {
 				if cursor != nil {
@@ -632,7 +637,7 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 	var fromSQL string
 	if c.match != "" {
 		// Drive from the full-text index so only matching rows are joined.
-		fromSQL = "logs_fts JOIN logs l ON l.id = logs_fts.rowid"
+		fromSQL = ftsJoin
 		where, whereArgs = "logs_fts MATCH ? AND "+c.clause(), append([]any{c.match}, c.args...)
 		if scale > 1 {
 			where = fmt.Sprintf("logs_fts.rowid %% %d = 0 AND ", scale) + where

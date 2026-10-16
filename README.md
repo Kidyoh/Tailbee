@@ -6,9 +6,9 @@ with the web UI embedded, no external database, nothing to configure.
 
 ![Overview](docs/screenshots/overview-dark.png)
 
-> Status: **Milestone 1 (Foundation)** — live tail, persistence, search, overview dashboard,
-> demo mode. Templates, anomalies, alerts, the AI copilot, correlation and multi-host
-> fleets follow in later milestones (see [the roadmap](#roadmap)).
+> Status: **Milestone 2 (Intelligence)** — live tail, persistence and search, plus log
+> templates, anomaly detection, incidents and alerting. The AI copilot, correlation and
+> multi-host fleets follow in later milestones (see [the roadmap](#roadmap)).
 
 ## Quick start
 
@@ -47,7 +47,7 @@ KOOZLE_DEMO=1 ./bin/koozle
 `deploy/docker-compose.yml` (with the Docker socket) and `deploy/docker-compose.demo.yml`
 (demo only) are ready to use.
 
-## Features (milestone 1)
+## Features
 
 **Live logs** — real-time tail of every container with auto-discovery of new, stopped and
 removed containers. Merged view or up to four containers side by side, ANSI colors, JSON
@@ -83,12 +83,42 @@ Alt-click to exclude), autocomplete for keys, containers, levels and field value
 history and saved searches. Click any line for a context drawer with the surrounding lines
 from **all containers** at that moment.
 
-**Overview** — KPI strip (containers, health, live log rate, error ratio, incidents, storage)
-with sparklines, a stacked log-volume chart by level, a containers table and recent errors.
+**Overview** — KPI strip (containers, health, live log rate, error ratio, active incidents,
+storage) with sparklines, a stacked log-volume chart by level with incident bands and
+deploy/OOM markers, a honeycomb fleet map (health colour, volume, a pulse on new errors), a
+containers × time error heatmap, recent incidents, the noisiest patterns, a containers table
+and recent errors.
 Drag across any chart to zoom: the time range is global, so every view follows.
 
+**Patterns** — every line is clustered into a template as it arrives (a Drain-style miner per
+container and level), with variables masked as `NUM`, `IP`, `UUID`, `HEX`, `TS`, `ID` or `*`.
+Browse them as a treemap or sunburst, see which are new, open a pattern's volume over time,
+jump to its lines with `template:<id>`, or compare the current range with the previous one
+to see what appeared, grew, shrank or disappeared.
+
+![Patterns](docs/screenshots/patterns-dark.png)
+
+**Anomalies & incidents** — Koozle learns a baseline per container and pattern (robust EWMA
+with an hour-of-day profile) and flags error spikes, pattern surges, new error patterns,
+containers that go silent, restart loops, OOM kills and crashes. Anomalies close together in
+time are grouped into an incident with a severity, a title and a timeline that includes the
+deploys, exits and restarts around it. Mark an anomaly as expected to mute it for an hour,
+a day, a week or for good.
+
+![Anomalies](docs/screenshots/anomalies-dark.png)
+
+**Alerts** — rules on any query (`count > N in 5m`, or `<` to catch silence) or on incidents
+above a severity, delivered to Slack, Discord, Telegram, email (SMTP) or a signed webhook
+(`X-Koozle-Signature: sha256=…` over the body). Rules have cooldowns and quiet hours
+(critical alerts still go out). Alerts that fire together are grouped into one message, and
+every notification is kept in history with its delivery status. While you edit a rule, the
+builder replays the last seven days and shows when it would have fired.
+
+![Rule builder](docs/screenshots/alerts-builder-dark.png)
+
 **Keyboard first** — <kbd>Ctrl/⌘ K</kbd> command palette, <kbd>/</kbd> search, <kbd>g o</kbd>
-overview, <kbd>g l</kbd> live logs, <kbd>g e</kbd> explore, <kbd>[</kbd> sidebar,
+overview, <kbd>g l</kbd> live logs, <kbd>g e</kbd> explore, <kbd>g p</kbd> patterns,
+<kbd>g a</kbd> anomalies, <kbd>g r</kbd> alert rules, <kbd>[</kbd> sidebar,
 <kbd>t</kbd> theme, <kbd>?</kbd> all shortcuts. Dark and light themes follow the system with a
 manual toggle.
 
@@ -109,7 +139,8 @@ Everything has a default. Settings come from environment variables, optionally a
 | `KOOZLE_DOCKER_BACKFILL` | `500` | lines read from a container's existing log the first time it is seen |
 | `KOOZLE_DOCKER_IGNORE_LABEL` | `koozle.ignore` | containers with this label are skipped |
 | `KOOZLE_DEMO` | `false` | start demo mode |
-| `KOOZLE_DEMO_PERIOD` / `KOOZLE_DEMO_BACKFILL` | `5m` / `1h` | incident cycle and generated history |
+| `KOOZLE_DEMO_PERIOD` / `KOOZLE_DEMO_BACKFILL` | `10m` / `1h` | incident cycle and generated history |
+| `KOOZLE_PUBLIC_URL` | the listen address | base URL for links in alert notifications |
 | `KOOZLE_LOG_LEVEL` / `KOOZLE_LOG_FORMAT` | `info` / `text` | Koozle's own logs (`json` for structured) |
 | `KOOZLE_PPROF` | unset | `1` exposes `/debug/pprof` |
 
@@ -134,10 +165,12 @@ Docker socket ──▶ watcher (discovery + one reader per container, resumes f
 demo simulator ──────┤
                      ▼
               ingest pipeline ── parse (ANSI, JSON/logfmt, level, request ID)
-                     │            assign IDs ─▶ live hub ─▶ SSE tails (per-subscriber filters)
+                     │            assign IDs + template ─▶ live hub ─▶ SSE tails
+                     │            per-minute aggregates ─▶ anomaly engine ─▶ incidents ─▶ alerts
                      ▼
               SQLite store: one file per UTC day (logs + contentless FTS5 index),
-              meta.db (sources, minute/hour rollups, checkpoints, saved searches)
+              meta.db (sources, minute/hour rollups, checkpoints, saved searches,
+                       templates, events, anomalies, incidents, alert rules/channels/history)
                      │
               REST /api/v1 + SSE /api/v1/stream (huma, OpenAPI generated) ── embedded SPA
 ```
@@ -153,9 +186,15 @@ demo simulator ──────┤
   [`api/openapi.json`](api/openapi.json) (a test fails if it drifts) and the TypeScript types
   in `web/src/lib/api/schema.d.ts` are generated from it (`make openapi`). Interactive docs at
   `/api/v1/docs`. Prometheus metrics at `/metrics`.
+* **Intelligence**: the ingest pipeline assigns each line a template (`internal/templates`)
+  and feeds per-minute aggregates to the anomaly engine (`internal/anomaly`), which works in
+  event time, so backfilled history yields the same incidents as live traffic. Anomaly and
+  incident notifications go to the SSE stream and to the alert manager (`internal/alerts`),
+  which evaluates query rules every 30 s.
 * **Frontend** (`web/`): React 19, strict TypeScript, Vite, Tailwind v4 with OKLCH design
-  tokens, Radix primitives, TanStack Router/Query/Virtual, Zustand, ECharts (lazy-loaded),
-  uPlot, cmdk. Built into `internal/web/dist` and embedded with `go:embed`.
+  tokens, Radix primitives, TanStack Router/Query/Virtual, Zustand, cmdk, and D3 for every
+  chart (SVG coloured by the same CSS tokens, so both themes match). Built into
+  `internal/web/dist` and embedded with `go:embed`.
 
 ## Development
 
@@ -173,17 +212,19 @@ make openapi                 # after changing API handlers
 ```
 
 Repository layout: `cmd/hub` (the binary), `cmd/agent` (milestone 4), `internal/{ingest,
-storage,docker,demo,api,server,web,config,registry,metrics,model}`, `web/src/{app,components,
+templates,anomaly,alerts,storage,docker,demo,api,server,web,config,registry,metrics,model}`, `web/src/{app,components,
 features,lib}`, `deploy/`, `scripts/loadtest`, `docs/`.
 
 ## Roadmap
 
 1. **Foundation** ✅ — discovery, live streaming, ingest, storage, search, overview, demo mode.
-2. Intelligence — Drain templates, anomaly engine, incidents, alerts; Patterns, error heatmap,
-   fleet hex grid, Anomalies & Incidents, Alerts pages.
+2. **Intelligence** ✅ — Drain templates, anomaly engine, incidents, alerts; Patterns, error
+   heatmap, fleet hex grid, Anomalies & Incidents, Alerts pages.
 3. AI copilot — provider abstraction, tool-calling agent, redaction, cited streaming answers.
 4. Correlation + fleet — request timelines, service graph, gRPC/mTLS agents.
 5. Actions + auth — container actions, exec, RBAC, audit log, OIDC.
 6. Scale — ClickHouse backend, Kubernetes, hardening.
 
-Milestone notes: [docs/milestones/m1.md](docs/milestones/m1.md).
+Milestone notes: [M1](docs/milestones/m1.md) · [M2](docs/milestones/m2.md). Screenshots of
+every page in both themes are in [`docs/screenshots`](docs/screenshots) (regenerate with
+`node web/scripts/screenshots.mjs` against a running demo).

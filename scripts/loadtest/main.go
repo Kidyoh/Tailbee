@@ -20,11 +20,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kidyoh/koozle/internal/anomaly"
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/model"
 	"github.com/kidyoh/koozle/internal/storage"
 	"github.com/kidyoh/koozle/internal/storage/query"
 	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	tmpl "github.com/kidyoh/koozle/internal/templates"
 )
 
 var templates = []func(r *rand.Rand, t time.Time) string{
@@ -72,6 +74,7 @@ func main() {
 	history := flag.Duration("history", 0, "instead of real-time load, write -lines lines spread over this much past time as fast as possible")
 	lines := flag.Int("lines", 3_000_000, "lines to write in -history mode")
 	cpuprofile := flag.String("cpuprofile", "", "write a CPU profile to this file")
+	intel := flag.Bool("intel", true, "run template mining and anomaly detection on the ingest path, as the hub does")
 	flag.Parse()
 	runtime.GOMAXPROCS(*procs)
 	if *cpuprofile != "" {
@@ -111,6 +114,24 @@ func main() {
 
 	hub := ingest.NewHub()
 	pipe := ingest.NewPipeline(ingest.Config{}, store, hub, ingest.NewMeter(), log)
+	if *intel {
+		ts, err := tmpl.NewService(ctx, store, tmpl.Config{})
+		if err != nil {
+			panic(err)
+		}
+		eng := anomaly.New(anomaly.Config{}, store, anomaly.Lookups{
+			Container: func(int64) *model.Container { return nil },
+			Template: func(id int64) (anomaly.TemplateInfo, bool) {
+				t, ok := ts.Miner.Get(id)
+				if !ok {
+					return anomaly.TemplateInfo{}, false
+				}
+				return anomaly.TemplateInfo{Text: t.Text(), Level: t.Level}, true
+			},
+		}, log)
+		go eng.Start(ctx)
+		pipe.SetHooks(ingest.Hooks{Assign: ts.Assign, Observe: []func([]model.Entry){eng.Observe}, AfterWrite: func(ctx context.Context) { _ = ts.Persist(ctx) }})
+	}
 	pipeCtx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { pipe.Run(pipeCtx); close(done) }()

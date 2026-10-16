@@ -1,14 +1,14 @@
+import { scaleBand, scaleLinear } from "d3-scale";
 import { useEffect, useRef, useState } from "react";
-import uPlot from "uplot";
-import { useChartTheme } from "@/components/charts/theme";
+import { useSize } from "@/components/charts/use-size";
 import type { Entry } from "@/lib/api/client";
 import { formatClock } from "@/lib/format";
 
 const WINDOW_S = 120;
+const HEIGHT = 40;
 
-function bucketize(entries: Entry[], now: number): [number[], number[], number[]] {
+function bucketize(entries: Entry[], now: number): { start: number; total: number[]; errors: number[] } {
   const start = Math.floor(now / 1000) - WINDOW_S + 1;
-  const xs = Array.from({ length: WINDOW_S }, (_, i) => start + i);
   const total = new Array<number>(WINDOW_S).fill(0);
   const errors = new Array<number>(WINDOW_S).fill(0);
   for (let i = entries.length - 1; i >= 0; i--) {
@@ -20,74 +20,59 @@ function bucketize(entries: Entry[], now: number): [number[], number[], number[]
     total[idx]!++;
     if (e.level === "error" || e.level === "fatal") errors[idx]!++;
   }
-  return [xs, total, errors];
+  return { start, total, errors };
 }
 
 /** Per-second volume of the visible stream over the last two minutes; scrolls with time. */
 export function MiniHistogram({ entries, paused }: { entries: Entry[]; paused: boolean }) {
-  const el = useRef<HTMLDivElement>(null);
-  const plot = useRef<uPlot | null>(null);
-  const theme = useChartTheme();
+  const [ref, { width }] = useSize<HTMLDivElement>();
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
-  const [hover, setHover] = useState<{ t: number; total: number; errors: number } | null>(null);
-
-  useEffect(() => {
-    const node = el.current!;
-    const bars = uPlot.paths.bars!({ size: [0.8, 10], gap: 1 });
-    const u = new uPlot(
-      {
-        width: node.clientWidth || 300,
-        height: 40,
-        padding: [4, 0, 0, 0],
-        legend: { show: false },
-        cursor: { y: false, points: { show: false }, drag: { x: false, y: false } },
-        select: { show: false, left: 0, top: 0, width: 0, height: 0 },
-        axes: [{ show: false }, { show: false }],
-        scales: { x: { time: false }, y: { range: (_u, _min, max) => [0, Math.max(4, max * 1.1)] } },
-        series: [
-          {},
-          { stroke: theme.levels.info, fill: theme.dark ? `${theme.levels.info}88` : `${theme.levels.info}66`, width: 0, paths: bars, points: { show: false } },
-          { stroke: theme.levels.error, fill: theme.levels.error, width: 0, paths: bars, points: { show: false } },
-        ],
-        hooks: {
-          setCursor: [
-            (u) => {
-              const i = u.cursor.idx;
-              setHover(i == null ? null : { t: u.data[0][i]! * 1000, total: (u.data[1]?.[i] as number | undefined) ?? 0, errors: (u.data[2]?.[i] as number | undefined) ?? 0 });
-            },
-          ],
-        },
-      },
-      bucketize(entriesRef.current, Date.now()),
-      node,
-    );
-    plot.current = u;
-    const ro = new ResizeObserver(() => u.setSize({ width: node.clientWidth, height: 40 }));
-    ro.observe(node);
-    const leave = () => setHover(null);
-    node.addEventListener("mouseleave", leave);
-    return () => {
-      node.removeEventListener("mouseleave", leave);
-      ro.disconnect();
-      u.destroy();
-    };
-  }, [theme]);
+  const [data, setData] = useState(() => bucketize(entries, Date.now()));
+  const [hover, setHover] = useState<number | null>(null);
 
   useEffect(() => {
     if (paused) return;
-    const tick = () => plot.current?.setData(bucketize(entriesRef.current, Date.now()));
+    const tick = () => setData(bucketize(entriesRef.current, Date.now()));
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [paused]);
 
+  const x = scaleBand<number>()
+    .domain(Array.from({ length: WINDOW_S }, (_, i) => i))
+    .range([0, width])
+    .paddingInner(0.2);
+  const y = scaleLinear()
+    .domain([0, Math.max(4, ...data.total) * 1.1])
+    .range([HEIGHT, 4]);
+
   return (
-    <div className="relative">
-      <div ref={el} role="img" aria-label="Lines per second over the last two minutes" className="w-full" />
-      {hover && (
+    <div
+      ref={ref}
+      className="relative"
+      style={{ height: HEIGHT }}
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setHover(Math.min(WINDOW_S - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, width)) * WINDOW_S))));
+      }}
+      onPointerLeave={() => setHover(null)}
+    >
+      {width > 0 && (
+        <svg width={width} height={HEIGHT} role="img" aria-label="Lines per second over the last two minutes" className="block">
+          {data.total.map((t, i) =>
+            t > 0 ? (
+              <g key={i} opacity={hover === null || hover === i ? 1 : 0.5}>
+                <rect x={x(i)} y={y(t)} width={x.bandwidth()} height={HEIGHT - y(t)} rx={1} fill="var(--info)" fillOpacity={0.45} />
+                {(data.errors[i] ?? 0) > 0 && <rect x={x(i)} y={y(data.errors[i]!)} width={x.bandwidth()} height={HEIGHT - y(data.errors[i]!)} rx={1} fill="var(--error)" />}
+              </g>
+            ) : null,
+          )}
+        </svg>
+      )}
+      {hover !== null && (
         <div className="pointer-events-none absolute right-1 top-0 rounded-sm bg-surface-3/90 px-1.5 font-mono text-2xs text-fg-muted">
-          {formatClock(new Date(hover.t), false)} · {hover.total} lines{hover.errors ? ` · ${hover.errors} errors` : ""}
+          {formatClock(new Date((data.start + hover) * 1000), false)} · {data.total[hover]} lines{data.errors[hover] ? ` · ${data.errors[hover]} errors` : ""}
         </div>
       )}
     </div>

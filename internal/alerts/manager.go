@@ -40,6 +40,9 @@ type Manager struct {
 	timers map[int64]*time.Timer     // channel -> flush timer
 	chans  map[int64]storage.Channel // cache for flushes
 	wg     sync.WaitGroup
+	// histMu serializes history writes: an event routed to several channels is flushed once
+	// per channel, and each flush adds its delivery to the same history entry.
+	histMu sync.Mutex
 }
 
 type queued struct {
@@ -287,6 +290,8 @@ func (m *Manager) flushChannel(id int64) {
 		d.Error = err.Error()
 		m.log.Warn("alerts: delivery failed", "channel", ch.Name, "err", err)
 	}
+	m.histMu.Lock()
+	defer m.histMu.Unlock()
 	for _, it := range items {
 		it.event.Deliveries = append(it.event.Deliveries, d)
 		_ = m.store.AddAlertEvent(ctx, it.event)

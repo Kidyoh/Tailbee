@@ -345,6 +345,31 @@ func TestGroupingAndPreview(t *testing.T) {
 	}
 }
 
+// An alert routed to several channels is one history entry carrying every delivery.
+func TestMultiChannelHistory(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	second := storage.Channel{Name: "hook2", Type: "webhook", Enabled: true, Config: map[string]string{"url": r.cap.server(t, 500).URL}}
+	if err := r.store.SaveChannel(ctx, &second); err != nil {
+		t.Fatal(err)
+	}
+	rule := &storage.AlertRule{Name: "incidents", Kind: "anomaly", MinSeverity: storage.SeverityHigh, ChannelIDs: []int64{r.ch.ID, second.ID}, Enabled: true}
+	_ = r.store.SaveRule(ctx, rule)
+	r.m.OnAnomaly(anomaly.Notification{Type: "incident", Action: "opened", Incident: &storage.Incident{ID: 3, Title: "worker is crash-looping", Severity: storage.SeverityCritical}})
+	r.m.Flush()
+	hist, _ := r.store.AlertEvents(ctx, time.Time{}, time.Time{}, rule.ID, 10)
+	if len(hist) != 1 || len(hist[0].Deliveries) != 2 {
+		t.Fatalf("history = %+v", hist)
+	}
+	ok := map[bool]int{}
+	for _, d := range hist[0].Deliveries {
+		ok[d.OK]++
+	}
+	if ok[true] != 1 || ok[false] != 1 {
+		t.Fatalf("deliveries = %+v", hist[0].Deliveries)
+	}
+}
+
 func TestSendTest(t *testing.T) {
 	r := newRig(t)
 	if err := r.m.SendTest(context.Background(), r.ch); err != nil {

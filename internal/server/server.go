@@ -3,6 +3,7 @@ package server
 
 import (
 	"compress/gzip"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -78,10 +79,13 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 			return
 		}
 		level := slog.LevelDebug
-		if rec.status >= 500 {
+		// A client that went away (navigation, closed tab) aborts its queries; that is not a
+		// server error.
+		canceled := r.Context().Err() != nil
+		if rec.status >= 500 && !canceled {
 			level = slog.LevelError
 		}
-		log.Log(r.Context(), level, "http", "method", r.Method, "path", r.URL.Path, "status", rec.status, "took", time.Since(start).Round(time.Microsecond))
+		log.Log(context.WithoutCancel(r.Context()), level, "http", "method", r.Method, "path", r.URL.Path, "status", rec.status, "took", time.Since(start).Round(time.Microsecond), "canceled", canceled)
 	})
 }
 

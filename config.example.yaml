@@ -2,6 +2,7 @@
 # these values. Copy to config.yaml or point KOOZLE_CONFIG at it.
 
 addr: ":7070"
+public_url: ""         # e.g. https://logs.example.com — used for links in alert notifications
 data_dir: ./data
 log_level: info        # debug | info | warn | error
 log_format: text       # text | json
@@ -14,7 +15,7 @@ docker:
 
 demo:
   enabled: false
-  period: 5m           # one scripted incident per period
+  period: 10m          # one scripted incident per period
   backfill: 1h         # history generated on first start
 
 retention:

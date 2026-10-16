@@ -39,3 +39,18 @@ export function unwrap<T>(res: { data?: T; error?: unknown; response: Response }
   if (res.error !== undefined || !res.response.ok) throw new ApiError(res.response.status, res.error);
   return res.data as T;
 }
+export type Template = Schemas["Template"];
+export type CompareItem = Schemas["CompareItem"];
+export type Anomaly = Schemas["Anomaly"];
+export type Incident = Schemas["Incident"];
+export type IncidentDetail = Schemas["IncidentDetailOutputBody"];
+export type LogEvent = Schemas["Event"];
+export type AlertRule = Schemas["AlertRule"];
+export type RuleInput = Schemas["RuleInput"];
+export type Channel = Schemas["Channel"];
+export type ChannelInput = Schemas["ChannelInput"];
+export type ChannelSpec = Schemas["ChannelSpec"];
+export type AlertEvent = Schemas["AlertEvent"];
+export type RulePreview = Schemas["Preview"];
+export type AnomalyEvent = Schemas["AnomalyEvent"];
+export type IncidentEvent = Schemas["IncidentEvent"];

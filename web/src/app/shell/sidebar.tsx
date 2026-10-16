@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronRight, LayoutDashboard, PanelLeftClose, PanelLeftOpen, ScrollText, Search, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ContainerTag } from "@/components/log/container-tag";
 import { containerStatus, StatusDot } from "@/components/log/status-dot";
@@ -7,17 +7,33 @@ import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { Container } from "@/lib/api/client";
+import { useIncidents } from "@/lib/api/queries";
 import { formatRate } from "@/lib/format";
 import { activeContainers, useLive } from "@/lib/live";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 
-const NAV: { to: "/" | "/logs" | "/explore"; label: string; icon: LucideIcon; keys: string }[] = [
+const NAV: { to: "/" | "/logs" | "/explore" | "/patterns" | "/anomalies" | "/alerts"; label: string; icon: LucideIcon; keys: string; match?: string[] }[] = [
   { to: "/", label: "Overview", icon: LayoutDashboard, keys: "G O" },
   { to: "/logs", label: "Live logs", icon: ScrollText, keys: "G L" },
   { to: "/explore", label: "Explore", icon: Search, keys: "G E" },
+  { to: "/patterns", label: "Patterns", icon: Puzzle, keys: "G P" },
+  { to: "/anomalies", label: "Anomalies", icon: Siren, keys: "G A", match: ["/incidents"] },
+  { to: "/alerts", label: "Alerts", icon: Bell, keys: "G R" },
 ];
+
+/** Ongoing incidents: seeded from the API, kept fresh by the live stream. */
+function useOpenIncidentCount(): number {
+  const [now] = useState(() => Date.now());
+  const res = useIncidents({ from: now - 7 * 86400_000, to: now + 365 * 86400_000 }, "open", 30_000);
+  const live = useLive((s) => s.incidents);
+  return useMemo(() => {
+    const ids = new Set((res.data ?? []).filter((i) => i.ongoing && i.title).map((i) => i.id));
+    for (const id of Object.keys(live)) ids.add(Number(id));
+    return ids.size;
+  }, [res.data, live]);
+}
 
 function groupContainers(cs: Container[]): [string, Container[]][] {
   const groups = new Map<string, Container[]>();
@@ -32,6 +48,7 @@ function groupContainers(cs: Container[]): [string, Container[]][] {
 export function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const toggle = useUI((s) => s.toggleSidebar);
+  const openIncidents = useOpenIncidentCount();
 
   return (
     <div className="flex h-full flex-col">
@@ -49,7 +66,8 @@ export function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; 
 
       <nav aria-label="Main" className={cn("flex flex-col gap-0.5 px-2 pb-2", collapsed && "items-center")}>
         {NAV.map((item) => {
-          const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
+          const active = item.to === "/" ? path === "/" : path.startsWith(item.to) || !!item.match?.some((m) => path.startsWith(m));
+          const badge = item.to === "/anomalies" && openIncidents > 0 ? openIncidents : 0;
           const link = (
             <Link
               to={item.to}
@@ -61,8 +79,16 @@ export function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; 
                 collapsed && "w-8 justify-center px-0",
               )}
             >
-              <item.icon className={cn("size-4 shrink-0", active && "text-accent")} />
+              <span className="relative">
+                <item.icon className={cn("size-4 shrink-0", active && "text-accent")} />
+                {collapsed && badge > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-error ring-2 ring-surface-1" />}
+              </span>
               {!collapsed && <span className="flex-1">{item.label}</span>}
+              {!collapsed && badge > 0 && (
+                <span aria-label={`${badge} ongoing incidents`} className="flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-semibold tabular text-white group-hover:hidden dark:text-[oklch(0.16_0.02_25)]">
+                  {badge}
+                </span>
+              )}
               {!collapsed && <span className="hidden text-2xs text-fg-subtle group-hover:inline">{item.keys}</span>}
             </Link>
           );

@@ -1,6 +1,7 @@
 import * as D from "@radix-ui/react-dialog";
 import { Outlet } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Toaster } from "@/components/ui/toaster";
 import { LogContextDrawer } from "@/features/logs/context-drawer";
 import { useLiveConnection } from "@/lib/live";
 import { useApplyTheme } from "@/lib/theme";
@@ -76,6 +77,7 @@ export function AppShell() {
       <LazyPalette />
       <ShortcutSheet />
       <LogContextDrawer />
+      <Toaster />
     </div>
   );
 }

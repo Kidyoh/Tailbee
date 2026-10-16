@@ -1,13 +1,12 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
-@import "uplot/dist/uPlot.min.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * Design tokens. Colors are OKLCH; both themes share hue and chroma and only flip lightness.
- * Charts read these at runtime (components/charts/theme.ts), so this file is the single source.
+ * D3 charts reference them as var(--token) in SVG fills and strokes, so this file is the single source.
  */
 :root {
   --bg: oklch(0.985 0.002 265);
@@ -35,6 +34,8 @@
   --info-soft: oklch(0.55 0.15 245 / 0.1);
   --debug-soft: oklch(0.55 0.02 260 / 0.1);
   --success-soft: oklch(0.56 0.15 155 / 0.1);
+  --critical: oklch(0.52 0.23 350);
+  --critical-soft: oklch(0.52 0.23 350 / 0.1);
 
   /* per-container identity colors use this lightness/chroma (see lib/colors.ts) */
   --series-l: 0.52;
@@ -70,6 +71,8 @@
   --info-soft: oklch(0.72 0.13 240 / 0.14);
   --debug-soft: oklch(0.65 0.02 260 / 0.14);
   --success-soft: oklch(0.75 0.15 155 / 0.14);
+  --critical: oklch(0.7 0.2 350);
+  --critical-soft: oklch(0.7 0.2 350 / 0.16);
 
   --series-l: 0.74;
   --series-c: 0.12;
@@ -102,6 +105,8 @@
   --color-info-soft: var(--info-soft);
   --color-debug-soft: var(--debug-soft);
   --color-success-soft: var(--success-soft);
+  --color-critical: var(--critical);
+  --color-critical-soft: var(--critical-soft);
 
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -237,6 +242,37 @@
 .ansi-bg-3 { background: var(--warn-soft); }
 .ansi-bg-4 { background: var(--info-soft); }
 
-/* uPlot: let tokens drive the chrome */
-.uplot, .uplot * { font-family: var(--font-sans); }
-.u-legend { display: none; }
+/* D3 charts */
+.chart-morph {
+  transition: d 420ms var(--ease-soft);
+}
+.chart-fade {
+  transition: opacity 180ms var(--ease-soft), fill 300ms var(--ease-soft);
+}
+.chart-axis text {
+  font-size: 10.5px;
+  fill: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.animate-ping-soft {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ping-soft 1.8s var(--ease-soft) infinite;
+}
+@keyframes ping-soft {
+  0% { transform: scale(0.6); opacity: 0.55; }
+  80%, 100% { transform: scale(2.2); opacity: 0; }
+}
+.animate-hex-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hex-pulse 1.4s var(--ease-soft) 1;
+}
+@keyframes hex-pulse {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@keyframes draw-in {
+  from { stroke-dashoffset: var(--len, 1000); }
+  to { stroke-dashoffset: 0; }
+}

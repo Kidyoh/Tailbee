@@ -12,7 +12,19 @@ import { FOCUS_SEARCH_EVENT, useUI } from "@/lib/ui-store";
 import { isMac } from "@/lib/utils";
 import { TimeRangePicker } from "./time-range-picker";
 
-const TITLES: Record<string, string> = { "/": "Overview", "/logs": "Live logs", "/explore": "Explore" };
+const TITLES: Record<string, string> = {
+  "/": "Overview",
+  "/logs": "Live logs",
+  "/explore": "Explore",
+  "/patterns": "Patterns",
+  "/anomalies": "Anomalies",
+  "/alerts": "Alerts",
+};
+
+function titleFor(path: string): string {
+  if (path.startsWith("/incidents/")) return "Incident";
+  return TITLES[path] ?? "Koozle";
+}
 
 export function TopBar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -25,7 +37,7 @@ export function TopBar() {
       <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation">
         <Menu />
       </Button>
-      <h1 className="mr-2 hidden text-sm font-medium sm:block">{TITLES[path] ?? "Koozle"}</h1>
+      <h1 className="mr-2 hidden text-sm font-medium sm:block">{titleFor(path)}</h1>
       {path !== "/explore" && <GlobalSearch />}
       <div className="ml-auto flex items-center gap-1">
         <Button variant="ghost" size="sm" className="hidden gap-1.5 text-fg-subtle lg:inline-flex" onClick={() => setPalette(true)} title="Command palette">

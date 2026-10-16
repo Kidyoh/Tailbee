@@ -109,6 +109,74 @@ test.describe("demo instance", () => {
   });
 });
 
+test.describe("intelligence", () => {
+  test("patterns map, table and drill-down", async ({ page }) => {
+    await page.goto(DEMO + "/patterns");
+    await expect(page.getByRole("figure", { name: "Pattern treemap" })).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: "request completed" }).first();
+    await expect(row).toBeVisible();
+    await row.click();
+    const detail = page.getByLabel("Pattern detail");
+    await expect(detail.getByRole("button", { name: "View lines" })).toBeVisible();
+    await detail.getByRole("button", { name: "View lines" }).click();
+    await expect(page).toHaveURL(/q=template%3A\d+|q=template:\d+/);
+    await expect(page.getByRole("grid", { name: "Search results" }).getByRole("row").first()).toBeVisible();
+
+    await page.goto(DEMO + "/patterns?view=sunburst");
+    await expect(page.getByRole("figure", { name: "Pattern sunburst" })).toBeVisible();
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect(page.getByText("What changed")).toBeVisible();
+  });
+
+  test("anomalies timeline and incident detail", async ({ page }) => {
+    await page.goto(DEMO + "/anomalies");
+    await expect(page.getByRole("figure", { name: "Anomaly timeline by container" })).toBeVisible();
+    const card = page.locator('a[href^="/incidents/"]').first();
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(page.getByText("What happened")).toBeVisible();
+    await expect(page.getByRole("figure", { name: "Incident log volume" })).toBeVisible();
+    await expect(page.getByText(/Error spike|Restart loop|OOM kill/).first()).toBeVisible();
+  });
+
+  test("channels and query rules with preview", async ({ page }) => {
+    await page.goto(DEMO + "/alerts?tab=channels");
+    await page.getByRole("button", { name: "New channel" }).click();
+    const form = page.getByRole("dialog", { name: "New channel" });
+    await form.getByRole("button", { name: "Webhook" }).click();
+    await form.getByPlaceholder(/alerts on/).fill("e2e hook");
+    await form.getByRole("textbox", { name: "URL", exact: true }).fill("http://127.0.0.1:9/hook");
+    await form.getByRole("button", { name: "Add channel" }).click();
+    await expect(page.getByRole("heading", { name: "e2e hook" })).toBeVisible();
+
+    // a rule started from Explore carries its query and shows a replay of history
+    await page.goto(DEMO + "/explore?q=container%3Aapi%20level%3A%3E%3Derror");
+    await page.getByRole("button", { name: "Create alert" }).click();
+    const builder = page.getByRole("dialog", { name: "New alert rule" });
+    await expect(builder.getByLabel("Rule query")).toHaveValue("container:api level:>=error");
+    await expect(builder.getByRole("figure", { name: "Rule preview over the last seven days" })).toBeVisible();
+    await expect(builder.getByText(/Would (not )?have fired/)).toBeVisible();
+    await builder.getByLabel("Rule name").fill("e2e api errors");
+    await builder.getByRole("button", { name: /e2e hook/ }).click();
+    await builder.getByRole("button", { name: "Create rule" }).click();
+    await expect(page.getByRole("heading", { name: "e2e api errors" })).toBeVisible();
+  });
+
+  test("navigation shortcuts reach the new pages", async ({ page }) => {
+    await page.goto(DEMO + "/");
+    await ready(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("p");
+    await expect(page).toHaveURL(/\/patterns/);
+    await page.keyboard.press("g");
+    await page.keyboard.press("a");
+    await expect(page).toHaveURL(/\/anomalies/);
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    await expect(page).toHaveURL(/\/alerts/);
+  });
+});
+
 test.describe("empty instance", () => {
   test("explains how to connect Docker and starts demo mode", async ({ page }) => {
     await page.goto(EMPTY + "/");

@@ -166,3 +166,35 @@ func mustQuery(t *testing.T, q string) *query.Query {
 	}
 	return pq
 }
+
+// Ranges with hour-sized buckets that do not start on the hour must not count the partial
+// edge hours in full (they come from the minute rollups).
+func TestTemplateCountsUnalignedHours(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	base := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	var batch []model.Entry
+	for i := 0; i < 4*60; i++ {
+		batch = append(batch, model.Entry{ID: f.s.AllocIDs(1), TS: base.Add(time.Duration(i) * time.Minute), SourceID: f.api, Message: "x", TemplateID: 11})
+	}
+	if err := f.s.Write(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		from, to time.Duration
+		buckets  int
+	}{
+		{17 * time.Minute, 77 * time.Minute, 1},
+		{25 * time.Minute, 205 * time.Minute, 1},
+		{0, 3 * time.Hour, 3},
+		{30 * time.Minute, 210 * time.Minute, 3},
+	} {
+		c, err := f.s.TemplateCounts(ctx, storage.TemplateCountsRequest{From: base.Add(tc.from), To: base.Add(tc.to), Buckets: tc.buckets})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := int64((tc.to - tc.from) / time.Minute); c.Totals[11] != want {
+			t.Errorf("[%v, %v) buckets=%d: total %d, want %d (step %v)", tc.from, tc.to, tc.buckets, c.Totals[11], want, c.Step)
+		}
+	}
+}

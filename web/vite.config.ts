@@ -47,8 +47,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/echarts") || id.includes("node_modules/zrender")) return "echarts";
-          if (id.includes("node_modules/uplot")) return "uplot";
+          if (id.includes("node_modules/d3-") || id.includes("node_modules/internmap")) return "d3";
           if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) return "react";
           if (id.includes("node_modules/@tanstack")) return "tanstack";
           if (id.includes("node_modules/@radix-ui") || id.includes("node_modules/cmdk")) return "ui";

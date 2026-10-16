@@ -22,7 +22,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `rm -rf /tmp/koozle-e2e-demo && KOOZLE_ADDR=:7171 KOOZLE_DATA_DIR=/tmp/koozle-e2e-demo KOOZLE_DEMO=1 KOOZLE_DEMO_BACKFILL=20m KOOZLE_DOCKER=false ${bin}`,
+      command: `rm -rf /tmp/koozle-e2e-demo && KOOZLE_ADDR=:7171 KOOZLE_DATA_DIR=/tmp/koozle-e2e-demo KOOZLE_DEMO=1 KOOZLE_DEMO_BACKFILL=40m KOOZLE_DOCKER=false ${bin}`,
       url: "http://localhost:7171/healthz",
       reuseExistingServer: false,
     },

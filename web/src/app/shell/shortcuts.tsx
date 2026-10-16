@@ -12,6 +12,9 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["G", "O"], label: "Go to overview" },
   { keys: ["G", "L"], label: "Go to live logs" },
   { keys: ["G", "E"], label: "Go to explore" },
+  { keys: ["G", "P"], label: "Go to patterns" },
+  { keys: ["G", "A"], label: "Go to anomalies" },
+  { keys: ["G", "R"], label: "Go to alert rules" },
   { keys: ["["], label: "Toggle sidebar" },
   { keys: ["T"], label: "Toggle theme" },
   { keys: ["Space"], label: "Pause / resume live tail" },
@@ -36,7 +39,8 @@ export function useGlobalShortcuts() {
       const k = e.key;
       if (pendingG && Date.now() - pendingG < 1200) {
         pendingG = 0;
-        const to = k === "o" ? "/" : k === "l" ? "/logs" : k === "e" ? "/explore" : null;
+        const routes = { o: "/", l: "/logs", e: "/explore", p: "/patterns", a: "/anomalies", r: "/alerts" } as const;
+        const to = routes[k as keyof typeof routes] ?? null;
         if (to) {
           e.preventDefault();
           void navigate({ to });

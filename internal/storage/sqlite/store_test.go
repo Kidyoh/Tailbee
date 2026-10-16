@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -512,4 +513,43 @@ func BenchmarkWrite(b *testing.B) {
 		}
 	}
 	b.ReportMetric(float64(b.N*batchSize)/b.Elapsed().Seconds(), "lines/s")
+}
+
+// Text search must walk the FTS index; probing MATCH per row from a metadata index made a
+// one-hour phrase search on a busy shard take tens of seconds.
+func TestTextSearchPlanDrivesFromFTS(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	var batch []model.Entry
+	for i := 0; i < 500; i++ {
+		raw := "INFO request completed"
+		p := ingest.Parse(raw)
+		batch = append(batch, model.Entry{ID: f.s.AllocIDs(1), TS: base.Add(time.Duration(i) * time.Second), SourceID: f.api, Level: p.Level, Message: raw, Plain: p.Plain})
+	}
+	if err := f.s.Write(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	sh, err := f.s.shardFor(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := sh.db.QueryContext(ctx, "EXPLAIN QUERY PLAN SELECT l.id FROM "+ftsJoin+
+		" WHERE logs_fts MATCH ? AND l.source_id IN (?) AND l.ts >= ? AND l.ts < ? ORDER BY logs_fts.rowid DESC LIMIT 10",
+		`"request completed"`, f.api, base.UnixNano(), base.Add(time.Hour).UnixNano())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if len(plan) == 0 || !strings.HasPrefix(plan[0], "SCAN logs_fts") {
+		t.Fatalf("text search should start from the FTS index, plan = %q", plan)
+	}
 }

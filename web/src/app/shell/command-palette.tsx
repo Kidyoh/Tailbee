@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Bookmark, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, ScrollText, Search, type LucideIcon } from "lucide-react";
+import { Bell, BellPlus, Bookmark, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ContainerTag } from "@/components/log/container-tag";
 import { containerStatus, StatusDot } from "@/components/log/status-dot";
@@ -45,6 +45,7 @@ export function CommandPalette() {
   const info = useInfo();
   const setDemo = useSetDemo();
   const setRange = useTimeRange((s) => s.setRange);
+  const incidents = Object.values(useLive((s) => s.incidents));
 
   const run = (fn: () => void) => {
     setOpen(false);
@@ -85,7 +86,25 @@ export function CommandPalette() {
               <Item icon={Search} value="go explore search" onSelect={() => run(() => void navigate({ to: "/explore" }))} hint="G E">
                 Explore
               </Item>
+              <Item icon={Puzzle} value="go patterns templates" onSelect={() => run(() => void navigate({ to: "/patterns" }))} hint="G P">
+                Patterns
+              </Item>
+              <Item icon={Siren} value="go anomalies incidents" onSelect={() => run(() => void navigate({ to: "/anomalies" }))} hint="G A">
+                Anomalies & incidents
+              </Item>
+              <Item icon={Bell} value="go alerts rules channels" onSelect={() => run(() => void navigate({ to: "/alerts" }))} hint="G R">
+                Alerts
+              </Item>
             </Group>
+            {incidents.length > 0 && (
+              <Group heading="Ongoing incidents">
+                {incidents.map((i) => (
+                  <Item key={i.id} icon={Siren} value={`incident ${i.id} ${i.title}`} onSelect={() => run(() => void navigate({ to: "/incidents/$id", params: { id: String(i.id) } }))}>
+                    <span className="truncate">{i.title}</span>
+                  </Item>
+                ))}
+              </Group>
+            )}
             {containers.length > 0 && (
               <Group heading="Tail container">
                 {containers.slice(0, 50).map((c) => (
@@ -120,6 +139,9 @@ export function CommandPalette() {
             <Group heading="Actions">
               <Item icon={Moon} value="toggle theme dark light" onSelect={() => run(cycleTheme)}>
                 Toggle theme
+              </Item>
+              <Item icon={BellPlus} value="new alert rule create" onSelect={() => run(() => void navigate({ to: "/alerts", search: { tab: "rules", newQuery: search.trim() || "level:>=error" } }))}>
+                Create alert rule{search.trim() && <span className="truncate font-mono text-xs text-accent">{search.trim()}</span>}
               </Item>
               <Item icon={FlaskConical} value="demo mode toggle" onSelect={() => run(() => setDemo.mutate(!info.data?.demo))}>
                 {info.data?.demo ? "Stop demo mode" : "Start demo mode"}
