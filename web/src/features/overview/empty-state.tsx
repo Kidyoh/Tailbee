@@ -2,6 +2,7 @@ import { Check, Copy, FlaskConical, Plug, Container as ContainerIcon } from "luc
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useInfo, useSetDemo } from "@/lib/api/queries";
+import { useCanEdit, VIEWER_HINT } from "@/lib/auth";
 
 function CommandBlock({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
@@ -38,6 +39,7 @@ const HELLO = `docker run -d --name hello alpine sh -c \\
 export function EmptyState() {
   const info = useInfo();
   const demo = useSetDemo();
+  const canEdit = useCanEdit();
   const docker = info.data?.docker;
   const noDocker = !docker || !docker.connected;
 
@@ -64,7 +66,7 @@ export function EmptyState() {
         </>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <Button variant="primary" size="lg" onClick={() => demo.mutate(true)} disabled={demo.isPending}>
+        <Button variant="primary" size="lg" onClick={() => demo.mutate(true)} disabled={demo.isPending || !canEdit} title={canEdit ? undefined : VIEWER_HINT}>
           <FlaskConical />
           {demo.isPending ? "Starting demo…" : "Try demo mode"}
         </Button>

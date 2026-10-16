@@ -59,3 +59,30 @@ func TestInvalid(t *testing.T) {
 		t.Fatal("expected error for bad size")
 	}
 }
+
+// The shipped example must stay loadable.
+func TestExampleConfigLoads(t *testing.T) {
+	env := map[string]string{"KOOZLE_CONFIG": "../../config.example.yaml"}
+	cfg, err := Load(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.Mode != "local" || len(cfg.Auth.TrustedProxies) != 2 || len(cfg.Retention.Rules) != 2 {
+		t.Fatalf("example config = %+v", cfg.Auth)
+	}
+}
+
+func TestAuthEnv(t *testing.T) {
+	env := map[string]string{"KOOZLE_AUTH": "proxy", "KOOZLE_TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12", "KOOZLE_AUTH_PROXY_ADMINS": "alice,bob", "KOOZLE_SESSION_TTL": "12h"}
+	cfg, err := Load(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.Mode != "proxy" || len(cfg.Auth.TrustedProxies) != 2 || cfg.Auth.TrustedProxies[1] != "172.16.0.0/12" || len(cfg.Auth.Proxy.Admins) != 2 || time.Duration(cfg.Auth.SessionTTL) != 12*time.Hour {
+		t.Fatalf("auth = %+v", cfg.Auth)
+	}
+	env = map[string]string{"KOOZLE_AUTH": "open"}
+	if _, err := Load(func(k string) string { return env[k] }); err == nil {
+		t.Fatal("invalid mode accepted")
+	}
+}

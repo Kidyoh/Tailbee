@@ -198,7 +198,7 @@ func TestSilenceAndOOM(t *testing.T) {
 	}
 	h.e.RecordEvent(context.Background(), storage.Event{TS: h.clock, SourceID: 1, Kind: storage.EventOOM})
 	h.minute(nil)
-	if oom := h.anomalies(KindOOM); len(oom) != 1 || oom[0].Severity != storage.SeverityCritical {
+	if oom := h.anomalies(KindOOM); len(oom) != 1 || oom[0].Severity != storage.SeverityHigh {
 		t.Fatalf("oom = %+v", oom)
 	}
 }

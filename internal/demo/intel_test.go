@@ -17,7 +17,7 @@ import (
 
 // runStack replays an hour of demo history through the full intelligence stack and returns
 // the anomalies by kind.
-func runStack(t *testing.T, seed uint64) map[string]int {
+func runStack(t *testing.T, seed uint64) (map[string]int, map[string]int) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -71,7 +71,14 @@ func runStack(t *testing.T, seed uint64) map[string]int {
 	for _, a := range list {
 		out[a.Kind]++
 	}
-	return out
+	incs, _ := store.Incidents(ctx, storage.IncidentQuery{Limit: 1000})
+	sev := map[string]int{}
+	for _, in := range incs {
+		if in.Title != "" {
+			sev[string(in.Severity)]++
+		}
+	}
+	return out, sev
 }
 
 func TestDemoHistoryProducesConsistentIncidents(t *testing.T) {
@@ -79,10 +86,18 @@ func TestDemoHistoryProducesConsistentIncidents(t *testing.T) {
 		t.Skip("slow")
 	}
 	for i := 0; i < 3; i++ {
-		got := runStack(t, uint64(11+i))
-		t.Logf("run %d: %v", i, got)
-		// six incident cycles in an hour; the first falls in the warm-up period
-		if got[anomaly.KindErrorSpike] < 15 || got[anomaly.KindRestartLoop] < 5 || got[anomaly.KindOOM] < 5 {
+		got, sev := runStack(t, uint64(11+i))
+		t.Logf("run %d: anomalies %v, incidents by severity %v", i, got, sev)
+		// six incident cycles in an hour rotate through the four scenarios; the first falls
+		// in the warm-up period, so every scenario appears at least once
+		incidents := 0
+		for _, n := range sev {
+			incidents += n
+		}
+		if incidents < 4 || len(sev) < 2 {
+			t.Fatalf("run %d: want ≥4 incidents of ≥2 severities, got %v", i, sev)
+		}
+		if got[anomaly.KindErrorSpike] < 4 || got[anomaly.KindRestartLoop] < 1 || got[anomaly.KindOOM] < 2 {
 			t.Fatalf("run %d: too few anomalies: %v", i, got)
 		}
 	}

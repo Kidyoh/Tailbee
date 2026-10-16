@@ -888,7 +888,9 @@ func (e *Engine) analyzeEvent(ctx context.Context, ev storage.Event) {
 	case storage.EventStop:
 		e.lastStop[ev.SourceID] = ev.TS
 	case storage.EventOOM:
-		e.fire(ctx, fmt.Sprintf("%s:%d:%d", KindOOM, ev.SourceID, at.Unix()), KindOOM, storage.SeverityCritical, src, 0, at,
+		// One OOM kill that the container recovers from is high; repeated kills escalate the
+		// incident through the restart-loop detector.
+		e.fire(ctx, fmt.Sprintf("%s:%d:%d", KindOOM, ev.SourceID, at.Unix()), KindOOM, storage.SeverityHigh, src, 0, at,
 			fmt.Sprintf("%s was OOM-killed", name), fmt.Sprintf("The kernel killed %s for exceeding its memory limit.", name), 1, 0, nil)
 	case storage.EventRestart, storage.EventDie:
 		userStop := ev.Kind == storage.EventDie && ev.TS.Sub(e.lastStop[ev.SourceID]) < 30*time.Second

@@ -2,6 +2,7 @@ import * as D from "@radix-ui/react-dialog";
 import { Outlet } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
+import { AuthGate } from "@/features/auth/auth-gate";
 import { LogContextDrawer } from "@/features/logs/context-drawer";
 import { useLiveConnection } from "@/lib/live";
 import { useApplyTheme } from "@/lib/theme";
@@ -29,6 +30,14 @@ import { TopBar } from "./top-bar";
 
 export function AppShell() {
   useApplyTheme();
+  return (
+    <AuthGate>
+      <Shell />
+    </AuthGate>
+  );
+}
+
+function Shell() {
   useLiveConnection();
   useGlobalShortcuts();
   const collapsed = useUI((s) => s.sidebarCollapsed);

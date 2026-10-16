@@ -14,6 +14,7 @@ import { useCompiledHighlights } from "@/features/logs/highlight-rules";
 import { LogList } from "@/features/logs/log-list";
 import { ApiError, type Entry } from "@/lib/api/client";
 import { useCreateSavedSearch, useDeleteSavedSearch, useFields, useHistogram, useSavedSearches, useSearch } from "@/lib/api/queries";
+import { useCanEdit, VIEWER_HINT } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { addFilter, textTerms } from "@/lib/query-syntax";
@@ -35,6 +36,7 @@ export function ExplorePage() {
   const { from, to, range } = useResolvedRange();
   const setAbsolute = useTimeRange((s) => s.setAbsolute);
   const full = withHost(q, host);
+  const canEdit = useCanEdit();
 
   useEffect(() => setDraft(q), [q]);
   useEffect(() => {
@@ -105,8 +107,8 @@ export function ExplorePage() {
           </div>
           <SavedSearchMenu current={q} onLoad={submit} />
           <SaveSearchButton query={q} />
-          <Tooltip content="Alert when this query matches too many (or too few) lines">
-            <Button variant="ghost" className="mt-1 hidden lg:inline-flex" onClick={() => void navigate({ to: "/alerts", search: { tab: "rules", newQuery: q || "level:>=error" } })}>
+          <Tooltip content={canEdit ? "Alert when this query matches too many (or too few) lines" : VIEWER_HINT}>
+            <Button variant="ghost" className="mt-1 hidden lg:inline-flex" disabled={!canEdit} onClick={() => void navigate({ to: "/alerts", search: { tab: "rules", newQuery: q || "level:>=error" } })}>
               <BellPlus />
               Create alert
             </Button>

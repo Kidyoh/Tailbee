@@ -15,6 +15,7 @@ import type { Anomaly, LogEvent } from "@/lib/api/client";
 import { useHistogram, useIncident, useResolveIncident, useSearch } from "@/lib/api/queries";
 import { formatClock, formatDuration, formatExact, stripLeadingTimestamp } from "@/lib/format";
 import { EVENT_STYLE, KIND_LABEL, levelTimeData, mergeSpans, SEVERITY_VAR } from "@/lib/intel";
+import { useCanEdit } from "@/lib/auth";
 import { useTimeRange } from "@/lib/time-range";
 import { useUI } from "@/lib/ui-store";
 import { AnomalyRow } from "./anomaly-list";
@@ -27,6 +28,7 @@ export function IncidentPage() {
   const navigate = useNavigate();
   const setAbsolute = useTimeRange((s) => s.setAbsolute);
   const resolve = useResolveIncident();
+  const canEdit = useCanEdit();
   const openContext = useUI((s) => s.openContext);
 
   const d = res.data;
@@ -132,11 +134,11 @@ export function IncidentPage() {
                 <Search />
                 View logs
               </Button>
-              <Button onClick={() => void navigate({ to: "/alerts", search: { tab: "rules", newAnomaly: true } })}>
+              <Button className={canEdit ? undefined : "hidden"} onClick={() => void navigate({ to: "/alerts", search: { tab: "rules", newAnomaly: true } })}>
                 <BellPlus />
                 Alert me next time
               </Button>
-              {inc.status === "open" && (
+              {inc.status === "open" && canEdit && (
                 <Button variant="primary" disabled={resolve.isPending} onClick={() => resolve.mutate(inc.id)}>
                   <Check />
                   Resolve

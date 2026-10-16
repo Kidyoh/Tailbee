@@ -1,6 +1,7 @@
 // Package demo simulates a small microservice stack (gateway, api, worker, db, cache) that
 // produces realistic logs in several formats, request IDs that flow across services, and a
-// scripted incident every few minutes: latency spike -> errors -> worker restart loop.
+// scripted incident every cycle. Cycles rotate through four scenarios of different shape and
+// severity (see Scenario).
 package demo
 
 import (
@@ -30,6 +31,32 @@ const (
 
 func (p Phase) String() string {
 	return [...]string{"normal", "latency", "errors", "restart-loop"}[p]
+}
+
+// Scenario is the kind of incident a cycle plays out. Cycles rotate through them so the
+// demo shows incidents of different shapes and severities.
+type Scenario int
+
+const (
+	// ScenarioCascade: an api deploy exhausts the db connection pool; every service fails
+	// and the worker crash-loops (OOM, then panics).
+	ScenarioCascade Scenario = iota
+	// ScenarioBadDeploy: an api release with a bug returns 500s until it is rolled back.
+	ScenarioBadDeploy
+	// ScenarioMemoryLeak: the worker's heap grows until it is OOM-killed once.
+	ScenarioMemoryLeak
+	// ScenarioCacheStorm: the cache hits maxmemory; lookups fail and the db slows down.
+	ScenarioCacheStorm
+)
+
+func (s Scenario) String() string {
+	return [...]string{"cascade", "bad-deploy", "memory-leak", "cache-storm"}[s]
+}
+
+// ScenarioAt returns the scenario of the cycle containing t (a pure function of time, like
+// PhaseAt).
+func ScenarioAt(t time.Time, period time.Duration) Scenario {
+	return Scenario((t.UnixNano() / int64(period)) % 4)
 }
 
 // Options configure the simulator.
@@ -243,45 +270,43 @@ func (d *Demo) run(ctx context.Context, start time.Time) {
 			}
 			last = now
 			phase, _ := PhaseAt(now, d.opts.Period)
-			d.updateStates(sim, phase, lastPhase)
+			d.updateStates(sim, ScenarioAt(now, d.opts.Period), phase, lastPhase)
 			lastPhase = phase
 		}
 	}
 }
 
 // updateStates reflects the scripted incident in container state (health, restarts).
-func (d *Demo) updateStates(sim *sim, phase, last Phase) {
-	if restarts := sim.takeRestarts(); restarts > 0 {
+func (d *Demo) updateStates(sim *sim, sc Scenario, phase, last Phase) {
+	if restarts, exit := sim.takeRestarts(); restarts > 0 {
 		d.reg.Update(d.sources[SvcWorker], func(c *model.Container) {
 			c.RestartCount += restarts
 			c.StartedAt = time.Now()
-			c.ExitCode = 2
+			c.ExitCode = exit
 		})
 	}
 	if phase == last {
 		return
 	}
+	health := func(svc string, bad bool) {
+		d.reg.Update(d.sources[svc], func(c *model.Container) {
+			if bad {
+				c.Health = model.HealthUnhealthy
+			} else {
+				c.Health = model.HealthHealthy
+			}
+		})
+	}
 	d.reg.Update(d.sources[SvcWorker], func(c *model.Container) {
-		if phase == PhaseRestartLoop {
+		if sc == ScenarioCascade && phase == PhaseRestartLoop {
 			c.State, c.Health = model.StateRestarting, model.HealthUnhealthy
 		} else {
 			c.State, c.Health = model.StateRunning, model.HealthHealthy
 		}
 	})
-	d.reg.Update(d.sources[SvcDB], func(c *model.Container) {
-		if phase == PhaseErrors {
-			c.Health = model.HealthUnhealthy
-		} else {
-			c.Health = model.HealthHealthy
-		}
-	})
-	d.reg.Update(d.sources[SvcAPI], func(c *model.Container) {
-		if phase == PhaseErrors {
-			c.Health = model.HealthUnhealthy
-		} else {
-			c.Health = model.HealthHealthy
-		}
-	})
+	health(SvcDB, sc == ScenarioCascade && phase == PhaseErrors)
+	health(SvcAPI, (sc == ScenarioCascade || sc == ScenarioBadDeploy) && phase == PhaseErrors)
+	health(SvcCache, sc == ScenarioCacheStorm && phase == PhaseErrors)
 }
 
 // diurnal returns a smooth traffic multiplier in [0.6, 1.4] over a 24h cycle plus a

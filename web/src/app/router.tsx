@@ -99,7 +99,18 @@ const alertsRoute = createRoute({
   component: lazyRouteComponent(() => import("@/features/alerts/alerts-page"), "AlertsPage"),
 });
 
-const routeTree = rootRoute.addChildren([overviewRoute, logsRoute, exploreRoute, patternsRoute, anomaliesRoute, incidentRoute, alertsRoute]);
+export interface SettingsSearch {
+  tab?: "account" | "tokens" | "users";
+}
+
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  validateSearch: (s: Record<string, unknown>): SettingsSearch => (s.tab === "account" || s.tab === "tokens" || s.tab === "users" ? { tab: s.tab } : {}),
+  component: lazyRouteComponent(() => import("@/features/settings/settings-page"), "SettingsPage"),
+});
+
+const routeTree = rootRoute.addChildren([settingsRoute, overviewRoute, logsRoute, exploreRoute, patternsRoute, anomaliesRoute, incidentRoute, alertsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent", scrollRestoration: true });
 

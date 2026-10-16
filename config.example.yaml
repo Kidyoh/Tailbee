@@ -26,3 +26,19 @@ retention:
       max_age: 24h
     - container: "noisy-*"
       max_age: 6h
+
+auth:
+  mode: local            # local | proxy | none
+  session_ttl: 30d
+  admin_user: admin      # with admin_password: created on first start (skips the setup page)
+  admin_password: ""
+  metrics_public: false  # /metrics needs an API token unless true
+  trusted_proxies: ["127.0.0.1/32", "::1/128"]   # may set X-Forwarded-For / -Proto
+  proxy:                 # mode: proxy — a reverse proxy authenticates users
+    header: Remote-User
+    default_role: viewer
+    admins: []
+
+# Encrypts alert channel credentials at rest. Leave empty to generate data_dir/secret.key;
+# set it (or KOOZLE_SECRET_KEY) to keep the key out of the data volume.
+secret_key: ""

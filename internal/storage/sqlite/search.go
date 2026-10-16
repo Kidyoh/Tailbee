@@ -596,28 +596,48 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		where := strings.ReplaceAll(c.clause(), "l.source_id", "source_id")
 		where = strings.ReplaceAll(where, "l.level", "level")
 		stepSec := int64(step / time.Second)
-		table, lower := "rollups", rangeFrom.Unix()
+		// Whole hours come from the hourly rollups (~60x smaller); the ragged edges from the
+		// minute rollups, so a range that does not start on the hour is not over-counted.
+		type seg struct {
+			table  string
+			lo, hi int64
+		}
+		segs := []seg{{"rollups", rangeFrom.Unix(), to.Unix()}}
 		if step >= time.Hour && step%time.Hour == 0 {
-			// Hour rollups are ~60x smaller; the first bucket may include up to an hour
-			// before rangeFrom.
-			table, lower = "rollups_hourly", rangeFrom.Truncate(time.Hour).Unix()
+			hLo := rangeFrom.Truncate(time.Hour)
+			if hLo.Before(rangeFrom) {
+				hLo = hLo.Add(time.Hour)
+			}
+			if hHi := to.Truncate(time.Hour); hHi.After(hLo) {
+				segs = []seg{{"rollups", rangeFrom.Unix(), hLo.Unix()}, {"rollups_hourly", hLo.Unix(), hHi.Unix()}, {"rollups", hHi.Unix(), to.Unix()}}
+			}
 		}
-		args := append([]any{from.Unix(), stepSec, lower, to.Unix()}, c.args...)
-		rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM `+table+`
-			WHERE bucket >= ? AND bucket < ? AND `+where+` GROUP BY 1, 2, 3`, args...)
-		if err != nil {
-			return nil, fmt.Errorf("histogram rollups: %w", err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var b, src, cnt int64
-			var level int
-			if err := rows.Scan(&b, &level, &src, &cnt); err != nil {
+		for _, sg := range segs {
+			if sg.hi <= sg.lo {
+				continue
+			}
+			args := append([]any{from.Unix(), stepSec, sg.lo, sg.hi}, c.args...)
+			rows, err := s.meta.QueryContext(ctx, `SELECT (bucket - ?) / ?, level, source_id, sum(count) FROM `+sg.table+`
+				WHERE bucket >= ? AND bucket < ? AND `+where+` GROUP BY 1, 2, 3`, args...)
+			if err != nil {
+				return nil, fmt.Errorf("histogram rollups: %w", err)
+			}
+			for rows.Next() {
+				var b, src, cnt int64
+				var level int
+				if err := rows.Scan(&b, &level, &src, &cnt); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				add(int(b), keyOf(level, src), cnt)
+			}
+			err = rows.Err()
+			rows.Close()
+			if err != nil {
 				return nil, err
 			}
-			add(int(b), keyOf(level, src), cnt)
 		}
-		return h, rows.Err()
+		return h, nil
 	}
 
 	c = s.compile(req.Query, rangeFrom, to)

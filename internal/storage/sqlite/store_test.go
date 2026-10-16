@@ -329,6 +329,32 @@ func TestHistogramRespectsRangeStart(t *testing.T) {
 	}
 }
 
+// Hour-sized buckets read the hourly rollups only for whole hours inside the range.
+func TestHistogramHourRollupEdges(t *testing.T) {
+	f := newFixture(t)
+	for i := 0; i < 4*60; i++ {
+		f.write(f.api, base.Add(time.Duration(i)*time.Minute), "INFO tick")
+	}
+	ctx := context.Background()
+	pq, _ := query.Parse("", base)
+	for _, tc := range []struct {
+		from, to time.Duration
+		buckets  int
+	}{{25 * time.Minute, 205 * time.Minute, 1}, {30 * time.Minute, 210 * time.Minute, 3}, {0, 4 * time.Hour, 4}} {
+		h, err := f.s.Histogram(ctx, storage.HistogramRequest{Query: pq, From: base.Add(tc.from), To: base.Add(tc.to), Buckets: tc.buckets})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sum int64
+		for _, v := range h.Total {
+			sum += v
+		}
+		if want := int64((tc.to - tc.from) / time.Minute); sum != want || !h.FromRollups {
+			t.Errorf("[%v, %v) buckets=%d: sum %d, want %d (rollups %v, step %v)", tc.from, tc.to, tc.buckets, sum, want, h.FromRollups, h.Step)
+		}
+	}
+}
+
 func TestHistogramSampling(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

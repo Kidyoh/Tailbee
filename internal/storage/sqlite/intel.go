@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/secrets"
 	"github.com/kidyoh/koozle/internal/storage"
 )
 
@@ -493,10 +494,14 @@ func (s *Store) Suppressions(ctx context.Context, now time.Time) ([]storage.Supp
 
 func (s *Store) saveDoc(ctx context.Context, table string, id *int64, v any) error {
 	data, _ := json.Marshal(v)
+	return s.saveRaw(ctx, table, id, string(data))
+}
+
+func (s *Store) saveRaw(ctx context.Context, table string, id *int64, data string) error {
 	if *id == 0 {
-		return s.meta.QueryRowContext(ctx, `INSERT INTO `+table+`(data) VALUES(?) RETURNING id`, string(data)).Scan(id)
+		return s.meta.QueryRowContext(ctx, `INSERT INTO `+table+`(data) VALUES(?) RETURNING id`, data).Scan(id)
 	}
-	res, err := s.meta.ExecContext(ctx, `UPDATE `+table+` SET data = ? WHERE id = ?`, string(data), *id)
+	res, err := s.meta.ExecContext(ctx, `UPDATE `+table+` SET data = ? WHERE id = ?`, data, *id)
 	if err != nil {
 		return err
 	}
@@ -517,11 +522,53 @@ func (s *Store) deleteDoc(ctx context.Context, table string, id int64) error {
 	return nil
 }
 
+// SetSecretBox enables encryption of channel configs at rest and re-saves any channel
+// still stored in plain text.
+func (s *Store) SetSecretBox(ctx context.Context, b *secrets.Box) (migrated int, err error) {
+	s.box = b
+	rows, err := s.meta.QueryContext(ctx, `SELECT id, data FROM channels`)
+	if err != nil {
+		return 0, err
+	}
+	plain := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if !secrets.IsSealed(data) {
+			plain[id] = data
+		}
+	}
+	rows.Close()
+	for id, data := range plain {
+		sealed, err := b.Seal([]byte(data))
+		if err != nil {
+			return migrated, err
+		}
+		if _, err := s.meta.ExecContext(ctx, `UPDATE channels SET data = ? WHERE id = ?`, sealed, id); err != nil {
+			return migrated, err
+		}
+		migrated++
+	}
+	return migrated, nil
+}
+
 func (s *Store) SaveChannel(ctx context.Context, c *storage.Channel) error {
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = time.Now().UTC()
 	}
-	return s.saveDoc(ctx, "channels", &c.ID, c)
+	if s.box == nil {
+		return s.saveDoc(ctx, "channels", &c.ID, c)
+	}
+	data, _ := json.Marshal(c)
+	sealed, err := s.box.Seal(data)
+	if err != nil {
+		return err
+	}
+	return s.saveRaw(ctx, "channels", &c.ID, sealed)
 }
 
 func (s *Store) DeleteChannel(ctx context.Context, id int64) error {
@@ -533,7 +580,35 @@ func (s *Store) Channels(ctx context.Context) ([]storage.Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanDocs(rows, func(c *storage.Channel, id int64) { c.ID = id })
+	defer rows.Close()
+	out := []storage.Channel{}
+	for rows.Next() {
+		var id int64
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			return nil, err
+		}
+		raw := []byte(data)
+		if secrets.IsSealed(data) {
+			if s.box == nil {
+				s.log.Warn("alert channel is encrypted but no secret key is configured; skipping", "channel", id)
+				continue
+			}
+			pt, err := s.box.Open(data)
+			if err != nil {
+				s.log.Warn("cannot decrypt alert channel; skipping", "channel", id, "err", err)
+				continue
+			}
+			raw = pt
+		}
+		var c storage.Channel
+		if err := json.Unmarshal(raw, &c); err != nil {
+			continue
+		}
+		c.ID = id
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) SaveRule(ctx context.Context, r *storage.AlertRule) error {

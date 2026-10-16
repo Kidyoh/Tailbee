@@ -1,11 +1,13 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { FlaskConical, Menu, Moon, Search, Server, Sparkles, Sun } from "lucide-react";
+import { FlaskConical, KeyRound, LogOut, Menu, Moon, Search, Server, Settings, Sparkles, Sun, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useInfo, useSetDemo } from "@/lib/api/queries";
+import { useAuthStatus, useCanEdit, useLogout } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { cycleTheme, useIsDark } from "@/lib/theme";
 import { FOCUS_SEARCH_EVENT, useUI } from "@/lib/ui-store";
@@ -19,6 +21,7 @@ const TITLES: Record<string, string> = {
   "/patterns": "Patterns",
   "/anomalies": "Anomalies",
   "/alerts": "Alerts",
+  "/settings": "Settings",
 };
 
 function titleFor(path: string): string {
@@ -59,8 +62,60 @@ export function TopBar() {
             {dark ? <Sun /> : <Moon />}
           </Button>
         </Tooltip>
+        <UserMenu />
       </div>
     </header>
+  );
+}
+
+function UserMenu() {
+  const status = useAuthStatus().data;
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const me = status?.user;
+  if (!me || status?.mode === "none") return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="ml-1 rounded-full focus-visible:outline-2">
+          <Avatar name={me.username} className="size-7 text-[11px] transition-shadow hover:ring-2 hover:ring-accent/40" />
+          <span className="sr-only">Account: {me.username}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <Avatar name={me.username} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium">{me.username}</div>
+            <div className="text-xs capitalize text-fg-subtle">{me.role}{me.via === "proxy" ? " · via proxy" : ""}</div>
+          </div>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void navigate({ to: "/settings", search: { tab: "account" } })}>
+          <Settings />
+          Account settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void navigate({ to: "/settings", search: { tab: "tokens" } })}>
+          <KeyRound />
+          API tokens
+        </DropdownMenuItem>
+        {me.role === "admin" && (
+          <DropdownMenuItem onSelect={() => void navigate({ to: "/settings", search: { tab: "users" } })}>
+            <Users />
+            Users
+          </DropdownMenuItem>
+        )}
+        {status?.mode === "local" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => logout.mutate()}>
+              <LogOut />
+              Sign out
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -104,6 +159,7 @@ function GlobalSearch() {
 function DemoPill() {
   const info = useInfo();
   const setDemo = useSetDemo();
+  const canEdit = useCanEdit();
   if (!info.data?.demo) return null;
   return (
     <DropdownMenu>
@@ -120,7 +176,9 @@ function DemoPill() {
           <p className="mt-0.5 text-xs text-fg-muted">Five simulated services. An incident (latency → errors → restart loop) runs every few minutes.</p>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setDemo.mutate(false)}>Stop demo mode</DropdownMenuItem>
+        <DropdownMenuItem disabled={!canEdit} onSelect={() => setDemo.mutate(false)}>
+          {canEdit ? "Stop demo mode" : "Only admins can stop demo mode"}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

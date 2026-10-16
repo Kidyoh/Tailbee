@@ -18,6 +18,10 @@ services:
     environment:
       KOOZLE_RETENTION: 7d
       KOOZLE_RETENTION_SIZE: 5GB
+      # First start: find the setup code with `docker logs koozle 2>&1 | grep setup_code`,
+      # or create the admin from the environment instead:
+      # KOOZLE_ADMIN_PASSWORD: change-me-please
+      # KOOZLE_PUBLIC_URL: https://logs.example.com
       # KOOZLE_DEMO: "true"
     labels:
       koozle.ignore: "true" # don't ingest Koozle's own logs

@@ -177,9 +177,78 @@ test.describe("intelligence", () => {
   });
 });
 
+test.describe("accounts", () => {
+  test("sign out, wrong password, sign back in", async ({ browser }) => {
+    // a separate context so signing out does not end the shared session
+    const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await page.goto(DEMO + "/");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await page.getByLabel("Username").fill("admin");
+    await page.getByLabel("Password", { exact: true }).fill("not the password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toContainText("Wrong username or password");
+    await page.getByLabel("Password", { exact: true }).fill("e2e-admin-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByLabel("Key metrics")).toBeVisible();
+    await page.getByRole("button", { name: "Account: admin" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await ctx.close();
+  });
+
+  test("admin adds a viewer, who gets read-only access", async ({ page, browser }) => {
+    const name = `viewer${Date.now() % 100000}`;
+    await page.goto(DEMO + "/settings?tab=users");
+    await page.getByRole("button", { name: "Add user" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add user" });
+    await dialog.getByLabel("Username").fill(name);
+    await dialog.getByLabel("Initial password").fill("viewer-password-1");
+    await dialog.getByRole("button", { name: "Add user" }).click();
+    await expect(page.getByRole("dialog", { name: "User added" })).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible();
+
+    const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const vp = await ctx.newPage();
+    await vp.goto(DEMO + "/alerts");
+    await vp.getByLabel("Username").fill(name);
+    await vp.getByLabel("Password", { exact: true }).fill("viewer-password-1");
+    await vp.getByRole("button", { name: "Sign in" }).click();
+    await expect(vp.getByText(/Read-only/)).toBeVisible();
+    await expect(vp.getByRole("button", { name: "New rule" })).toHaveCount(0);
+    // the server enforces it too
+    const res = await vp.request.post(DEMO + "/api/v1/alerts/rules", { data: { name: "x", kind: "anomaly" } });
+    expect(res.status()).toBe(403);
+    await ctx.close();
+  });
+
+  test("API tokens are shown once and work as bearer tokens", async ({ page, playwright }) => {
+    await page.goto(DEMO + "/settings?tab=tokens");
+    await page.getByPlaceholder(/prometheus/).fill("e2e scraper");
+    await page.getByRole("button", { name: "Create token" }).click();
+    const token = (await page.getByTestId("new-token").innerText()).trim();
+    expect(token).toMatch(/^kzl_/);
+    const anon = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
+    expect((await anon.get(DEMO + "/metrics")).status()).toBe(401);
+    expect((await anon.get(DEMO + "/metrics", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
+    await anon.dispose();
+  });
+});
+
 test.describe("empty instance", () => {
-  test("explains how to connect Docker and starts demo mode", async ({ page }) => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("first-run setup, then connect Docker or start demo mode", async ({ page }) => {
     await page.goto(EMPTY + "/");
+    await expect(page.getByRole("heading", { name: "Welcome to Koozle" })).toBeVisible();
+    await page.getByLabel("Setup code").fill("wrong-wrong");
+    await page.getByLabel("Password", { exact: true }).fill("first-admin-password");
+    await page.getByLabel("Confirm password").fill("first-admin-password");
+    await page.getByRole("button", { name: "Create admin account" }).click();
+    await expect(page.getByRole("alert")).toContainText("setup code is not right");
+    await page.getByLabel("Setup code").fill("e2ese-tupcd");
+    await page.getByRole("button", { name: "Create admin account" }).click();
     await expect(page.getByRole("heading", { name: "Connect Koozle to Docker" })).toBeVisible();
     await expect(page.getByText("/var/run/docker.sock:/var/run/docker.sock:ro")).toBeVisible();
     await page.getByRole("button", { name: "Try demo mode" }).click();

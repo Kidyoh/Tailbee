@@ -39,7 +39,11 @@ func New(deps api.Deps) http.Handler {
 		mux.HandleFunc("/debug/pprof/heap", pprof.Index)
 	}
 	mux.Handle("/", web.Handler())
-	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(mux))))
+	var h http.Handler = mux
+	if deps.Auth != nil {
+		h = deps.Auth.Middleware(mux)
+	}
+	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(h))))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kidyoh/koozle/internal/alerts"
 	"github.com/kidyoh/koozle/internal/anomaly"
+	"github.com/kidyoh/koozle/internal/auth"
 	"github.com/kidyoh/koozle/internal/docker"
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/registry"
@@ -41,6 +42,7 @@ type Deps struct {
 	Templates    *templates.Service // nil disables pattern endpoints
 	Engine       *anomaly.Engine    // nil disables anomaly endpoints
 	Alerts       *alerts.Manager    // nil disables alert delivery
+	Auth         *auth.Service      // nil: no authentication endpoints (tests, spec)
 	Log          *slog.Logger
 	Now          func() time.Time
 }
@@ -80,6 +82,11 @@ func Config() huma.Config {
 	cfg.DocsPath = "/api/v1/docs"
 	cfg.SchemasPath = "/api/v1/schemas"
 	cfg.CreateHooks = nil // no $schema links in response bodies
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: auth.CookieName, Description: "Browser session from POST /api/v1/auth/login"},
+		"token":   {Type: "http", Scheme: "bearer", Description: "API token (kzl_…) created under Settings → API tokens"},
+	}
+	cfg.Security = []map[string][]string{{"session": {}}, {"token": {}}}
 	return cfg
 }
 
@@ -100,4 +107,5 @@ func (s *Server) register(api huma.API) {
 	s.registerPatterns(api)
 	s.registerAnomalies(api)
 	s.registerAlerts(api)
+	s.registerAuth(api)
 }

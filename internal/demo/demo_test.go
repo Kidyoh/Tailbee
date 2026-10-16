@@ -8,6 +8,7 @@ import (
 
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/storage"
 )
 
 func TestPhaseAt(t *testing.T) {
@@ -99,8 +100,8 @@ func TestScenario(t *testing.T) {
 	if byPhase[PhaseRestartLoop].levels[model.LevelFatal] < 3 {
 		t.Errorf("restart loop fatals = %d", byPhase[PhaseRestartLoop].levels[model.LevelFatal])
 	}
-	if s.takeRestarts() != 4 {
-		t.Errorf("restarts != 4")
+	if n, exit := s.takeRestarts(); n != 4 || exit != 2 {
+		t.Errorf("restarts = %d (exit %d), want 4 (exit 2)", n, exit)
 	}
 	// request IDs must flow across services
 	multi := 0
@@ -111,6 +112,63 @@ func TestScenario(t *testing.T) {
 	}
 	if multi < 100 {
 		t.Errorf("only %d request ids span 3+ services", multi)
+	}
+}
+
+// Every scenario leaves its own signature; cycles rotate through them.
+func TestScenarioRotation(t *testing.T) {
+	period := 5 * time.Minute
+	sources := map[string]int64{SvcGateway: 1, SvcAPI: 2, SvcWorker: 3, SvcDB: 4, SvcCache: 5}
+	type sig struct {
+		events                       map[string]int
+		errBySrc                     map[int64]int
+		coupon, heap, cacheOOM, fail int
+	}
+	run := func(sc Scenario) (sig, int, int) {
+		s := newSim(Options{Period: period, Rate: 9}, sources, rand.New(rand.NewPCG(5, 6)))
+		got := sig{events: map[string]int{}, errBySrc: map[int64]int{}}
+		s.onEvent = func(ev storage.Event) { got.events[ev.Kind]++ }
+		start := time.Unix(0, 0).Add(time.Duration(1000+int(sc)) * period)
+		if ScenarioAt(start, period) != sc || ScenarioAt(start.Add(period-time.Second), period) != sc {
+			t.Fatalf("cycle does not map to %v", sc)
+		}
+		for ts := start; ts.Before(start.Add(period)); ts = ts.Add(time.Second) {
+			s.window(ts, time.Second, func(l ingest.RawLine) bool {
+				p := ingest.Parse(l.Line)
+				if p.Level >= model.LevelError {
+					got.errBySrc[l.SourceID]++
+				}
+				switch {
+				case strings.Contains(l.Line, "pricing/coupon.go"):
+					got.coupon++
+				case strings.Contains(l.Line, "heap usage high"):
+					got.heap++
+				case strings.Contains(l.Line, "OOM command not allowed"):
+					got.cacheOOM++
+				case strings.Contains(l.Line, "too many clients"):
+					got.fail++
+				}
+				return true
+			})
+		}
+		n, exit := s.takeRestarts()
+		return got, n, exit
+	}
+
+	if got, n, _ := run(ScenarioCascade); n != 4 || got.events[storage.EventOOM] != 1 || got.events[storage.EventDeploy] != 1 || got.fail == 0 {
+		t.Errorf("cascade: restarts %d, events %v, db refusals %d", n, got.events, got.fail)
+	}
+	got, n, _ := run(ScenarioBadDeploy)
+	if n != 0 || got.events[storage.EventDeploy] != 2 || got.coupon < 20 || got.errBySrc[sources[SvcWorker]] > 0 || got.errBySrc[sources[SvcDB]] > 0 {
+		t.Errorf("bad deploy: restarts %d, events %v, coupon errors %d, errors by source %v", n, got.events, got.coupon, got.errBySrc)
+	}
+	got, n, exit := run(ScenarioMemoryLeak)
+	if n != 1 || exit != 137 || got.events[storage.EventOOM] != 1 || got.events[storage.EventDeploy] != 0 || got.heap < 10 {
+		t.Errorf("memory leak: restarts %d exit %d, events %v, heap warnings %d", n, exit, got.events, got.heap)
+	}
+	got, n, _ = run(ScenarioCacheStorm)
+	if n != 0 || len(got.events) != 0 || got.cacheOOM < 15 || got.errBySrc[sources[SvcCache]] < 15 {
+		t.Errorf("cache storm: restarts %d, events %v, cache OOM lines %d, errors by source %v", n, got.events, got.cacheOOM, got.errBySrc)
 	}
 }
 

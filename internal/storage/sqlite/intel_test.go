@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/secrets"
 	"github.com/kidyoh/koozle/internal/storage"
 )
 
@@ -196,5 +197,38 @@ func TestTemplateCountsUnalignedHours(t *testing.T) {
 		if want := int64((tc.to - tc.from) / time.Minute); c.Totals[11] != want {
 			t.Errorf("[%v, %v) buckets=%d: total %d, want %d (step %v)", tc.from, tc.to, tc.buckets, c.Totals[11], want, c.Step)
 		}
+	}
+}
+
+func TestChannelsEncryptedAtRest(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	plain := &storage.Channel{Name: "old", Type: "slack", Enabled: true, Config: map[string]string{"webhook_url": "https://hooks.slack.test/SECRET1"}}
+	if err := f.s.SaveChannel(ctx, plain); err != nil {
+		t.Fatal(err)
+	}
+	box, _ := secrets.New(secrets.ParseKey("test key"))
+	n, err := f.s.SetSecretBox(ctx, box)
+	if err != nil || n != 1 {
+		t.Fatalf("migrated %d, %v", n, err)
+	}
+	fresh := &storage.Channel{Name: "new", Type: "webhook", Enabled: true, Config: map[string]string{"url": "https://x.test", "secret": "SECRET2"}}
+	if err := f.s.SaveChannel(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	var leaked int
+	_ = f.s.meta.QueryRow(`SELECT count(*) FROM channels WHERE data LIKE '%SECRET%' OR data NOT LIKE 'enc:v1:%'`).Scan(&leaked)
+	if leaked != 0 {
+		t.Fatalf("%d channel rows stored in plain text", leaked)
+	}
+	got, err := f.s.Channels(ctx)
+	if err != nil || len(got) != 2 || got[0].Config["webhook_url"] != "https://hooks.slack.test/SECRET1" || got[1].Config["secret"] != "SECRET2" || got[1].ID != fresh.ID {
+		t.Fatalf("channels = %+v, %v", got, err)
+	}
+	// a wrong key skips the rows instead of failing every alert operation
+	wrong, _ := secrets.New(secrets.ParseKey("other"))
+	f.s.box = wrong
+	if got, err := f.s.Channels(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("wrong key: %+v, %v", got, err)
 	}
 }

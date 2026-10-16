@@ -10,3 +10,4 @@ services:
     environment:
       KOOZLE_DEMO: "true"
       KOOZLE_DOCKER: "false"
+      KOOZLE_ADMIN_PASSWORD: demo-password # sign in as admin

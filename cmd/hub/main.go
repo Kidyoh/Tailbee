@@ -19,6 +19,7 @@ import (
 	"github.com/kidyoh/koozle/internal/alerts"
 	"github.com/kidyoh/koozle/internal/anomaly"
 	"github.com/kidyoh/koozle/internal/api"
+	"github.com/kidyoh/koozle/internal/auth"
 	"github.com/kidyoh/koozle/internal/config"
 	"github.com/kidyoh/koozle/internal/demo"
 	"github.com/kidyoh/koozle/internal/docker"
@@ -26,6 +27,7 @@ import (
 	"github.com/kidyoh/koozle/internal/metrics"
 	"github.com/kidyoh/koozle/internal/model"
 	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/secrets"
 	"github.com/kidyoh/koozle/internal/server"
 	"github.com/kidyoh/koozle/internal/storage"
 	"github.com/kidyoh/koozle/internal/storage/sqlite"
@@ -48,10 +50,12 @@ func main() {
 		err = printOpenAPI()
 	case "healthcheck":
 		err = healthcheck()
+	case "reset-password":
+		err = resetPassword(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Println("usage: koozle [serve|openapi|healthcheck|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.")
+		fmt.Println("usage: koozle [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec koozle /koozle reset-password admin")
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
@@ -92,6 +96,60 @@ func healthcheck() error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
+	return nil
+}
+
+// authConfig maps the file/env configuration onto the auth service's.
+func authConfig(cfg config.Config) auth.Config {
+	return auth.Config{
+		Mode: cfg.Auth.Mode, SessionTTL: time.Duration(cfg.Auth.SessionTTL),
+		AdminUser: cfg.Auth.AdminUser, AdminPassword: cfg.Auth.AdminPassword, SetupToken: cfg.Auth.SetupCode,
+		MetricsPublic: cfg.Auth.MetricsPublic, SecureCookie: cfg.Auth.SecureCookie,
+		Proxy: auth.ProxyConfig{Header: cfg.Auth.Proxy.Header, Trusted: cfg.Auth.TrustedProxies, DefaultRole: cfg.Auth.Proxy.DefaultRole, Admins: cfg.Auth.Proxy.Admins},
+	}
+}
+
+// resetPassword recovers access: a new random password for the user, who becomes an
+// enabled admin again, signed out everywhere. Safe to run while the server is up.
+func resetPassword(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: koozle reset-password USERNAME")
+	}
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	store, err := sqlite.Open(cfg.DataDir, log)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	svc, err := auth.New(authConfig(cfg), store, log)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	pw := auth.RandomPassword()
+	u, err := store.UserByName(ctx, args[0])
+	if errors.Is(err, storage.ErrNotFound) {
+		if u, err = svc.CreateUser(ctx, args[0], pw, storage.RoleAdmin); err != nil {
+			return err
+		}
+		fmt.Printf("created admin %q with password: %s\n", u.Username, pw)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	role, disabled := storage.RoleAdmin, false
+	if _, err := svc.UpdateUser(ctx, u.ID, &role, &disabled); err != nil {
+		return err
+	}
+	if err := svc.SetPassword(ctx, u.ID, pw); err != nil {
+		return err
+	}
+	fmt.Printf("new password for %q: %s\n(signed out everywhere; change it under Settings → Account)\n", u.Username, pw)
 	return nil
 }
 
@@ -138,6 +196,31 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Alert channel credentials are encrypted at rest.
+	key, keySrc, err := secrets.LoadKey(cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	box, err := secrets.New(key)
+	if err != nil {
+		return err
+	}
+	if n, err := store.SetSecretBox(ctx, box); err != nil {
+		return fmt.Errorf("encrypt alert channels: %w", err)
+	} else if n > 0 {
+		log.Info("secrets: encrypted existing alert channels", "count", n)
+	}
+	log.Debug("secrets: key loaded", "source", keySrc)
+
+	authSvc, err := auth.New(authConfig(cfg), store, log)
+	if err != nil {
+		return err
+	}
+	if err := authSvc.Bootstrap(ctx); err != nil {
+		return err
+	}
+	go authSvc.Start(ctx)
 
 	reg := registry.New()
 	hub := ingest.NewHub()
@@ -191,7 +274,7 @@ func serve() error {
 	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
 
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
-		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr}
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc}
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
@@ -225,7 +308,14 @@ func serve() error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	log.Info("koozle ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
-		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "startup", time.Since(started).Round(time.Millisecond))
+		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "auth", authSvc.Mode(), "startup", time.Since(started).Round(time.Millisecond))
+	if code := authSvc.SetupCode(); code != "" {
+		log.Warn("auth: no accounts yet — open Koozle and create the admin account with this one-time setup code",
+			"setup_code", code, "url", publicURL)
+	}
+	if authSvc.Mode() == auth.ModeNone {
+		log.Warn("auth: authentication is disabled (KOOZLE_AUTH=none); anyone who can reach this port has full access")
+	}
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()

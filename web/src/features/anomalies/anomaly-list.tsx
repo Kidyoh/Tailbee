@@ -11,6 +11,7 @@ import type { Anomaly } from "@/lib/api/client";
 import { useMarkExpected, useResolveAnomaly } from "@/lib/api/queries";
 import { formatDuration } from "@/lib/format";
 import { KIND_LABEL, SEVERITY_VAR } from "@/lib/intel";
+import { useCanEdit } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 import { useTimeRange } from "@/lib/time-range";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function AnomalyActions({ a }: { a: Anomaly }) {
   const setAbsolute = useTimeRange((s) => s.setAbsolute);
   const expected = useMarkExpected();
   const resolve = useResolveAnomaly();
+  const canEdit = useCanEdit();
   const mark = (dur: string, label: string) =>
     expected.mutate(
       { id: a.id, ...(dur ? { for: dur } : {}) },
@@ -55,11 +57,13 @@ export function AnomalyActions({ a }: { a: Anomaly }) {
           <Search />
           View log lines
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void navigate({ to: "/alerts", search: { tab: "rules", newAnomaly: true } })}>
-          <BellPlus />
-          Create alert
-        </DropdownMenuItem>
-        {a.status === "open" && (
+        {canEdit && (
+          <DropdownMenuItem onSelect={() => void navigate({ to: "/alerts", search: { tab: "rules", newAnomaly: true } })}>
+            <BellPlus />
+            Create alert
+          </DropdownMenuItem>
+        )}
+        {a.status === "open" && canEdit && (
           <>
             <DropdownMenuItem onSelect={() => resolve.mutate(a.id)}>
               <Check />

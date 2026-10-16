@@ -25,6 +25,7 @@ import {
   useTestChannel,
 } from "@/lib/api/queries";
 import { formatDuration, formatExact, formatNumber } from "@/lib/format";
+import { useCanEdit, VIEWER_HINT } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 import { rangeLabel, useResolvedRange } from "@/lib/time-range";
 import { cn } from "@/lib/utils";
@@ -44,8 +45,9 @@ export function AlertsPage() {
   const search = useRouteSearch({ from: "/alerts" });
   const navigate = useNavigate({ from: "/alerts" });
   const tab: Tab = search.tab ?? "rules";
+  const canEdit = useCanEdit();
   const [editing, setEditing] = useState<RuleDraft | null>(() =>
-    search.newQuery ? newDraft("query", search.newQuery) : search.newAnomaly ? newDraft("anomaly") : null,
+    !canEdit ? null : search.newQuery ? newDraft("query", search.newQuery) : search.newAnomaly ? newDraft("anomaly") : null,
   );
   const [channelForm, setChannelForm] = useState<Channel | "new" | null>(null);
   const rules = useRules();
@@ -73,7 +75,9 @@ export function AlertsPage() {
             { value: "history", label: "History" },
           ]}
         />
-        {tab === "channels" ? (
+        {!canEdit ? (
+          <span className="flex h-8 items-center rounded-md bg-surface-2 px-3 text-xs text-fg-muted">Read-only — {VIEWER_HINT.toLowerCase()}</span>
+        ) : tab === "channels" ? (
           <Button variant="primary" onClick={() => setChannelForm("new")}>
             <Plus />
             New channel
@@ -101,6 +105,7 @@ export function AlertsPage() {
 function RulesTab({ rules, channels, loading, onEdit, onNew }: { rules: AlertRule[] | undefined; channels: Channel[]; loading: boolean; onEdit: (r: AlertRule) => void; onNew: (k: "query" | "anomaly") => void }) {
   const save = useSaveRule();
   const del = useDeleteRule();
+  const canEdit = useCanEdit();
   const [now] = useState(() => Date.now());
   const history = useAlertHistory({ from: now - 86400_000, to: now });
   const fired = useMemo(() => {
@@ -126,7 +131,7 @@ function RulesTab({ rules, channels, loading, onEdit, onNew }: { rules: AlertRul
           <h2 className="text-base font-medium">No alert rules yet</h2>
           <p className="mt-1 max-w-md text-sm text-fg-muted">Start with incidents — Koozle already detects error spikes, crash loops and OOM kills. Or alert on any log query with a threshold.</p>
         </div>
-        <div className="flex gap-2">
+        <div className={cn("flex gap-2", !canEdit && "hidden")}>
           <Button variant="primary" onClick={() => onNew("anomaly")}>
             <Siren />
             Alert on incidents
@@ -170,6 +175,7 @@ function RulesTab({ rules, channels, loading, onEdit, onNew }: { rules: AlertRul
                 </p>
               </div>
               <Switch
+                disabled={!canEdit}
                 checked={r.enabled}
                 aria-label={r.enabled ? "Disable rule" : "Enable rule"}
                 onCheckedChange={(enabled) => save.mutate({ ...ruleToInput(r), enabled, id: r.id })}
@@ -202,7 +208,7 @@ function RulesTab({ rules, channels, loading, onEdit, onNew }: { rules: AlertRul
                 </div>
               </Tooltip>
             </div>
-            <div className="-mb-1 flex justify-end gap-1 border-t border-border pt-2">
+            <div className={cn("-mb-1 flex justify-end gap-1 border-t border-border pt-2", !canEdit && "hidden")}>
               <Button variant="ghost" size="sm" onClick={() => onEdit(r)}>
                 <Pencil />
                 Edit
@@ -259,6 +265,7 @@ function ChannelsTab({ channels, loading, onEdit }: { channels: Channel[] | unde
   const test = useTestChannel();
   const del = useDeleteChannel();
   const types = useChannelTypes();
+  const canEdit = useCanEdit();
   if (loading) return <Skeleton className="h-40 w-full" />;
   if (!channels?.length) {
     return (
@@ -274,10 +281,12 @@ function ChannelsTab({ channels, loading, onEdit }: { channels: Channel[] | unde
           <h2 className="text-base font-medium">Where should alerts go?</h2>
           <p className="mt-1 text-sm text-fg-muted">Add a channel, send a test, then point rules at it.</p>
         </div>
-        <Button variant="primary" onClick={() => onEdit("new")}>
-          <Plus />
-          Add channel
-        </Button>
+        {canEdit && (
+          <Button variant="primary" onClick={() => onEdit("new")}>
+            <Plus />
+            Add channel
+          </Button>
+        )}
       </div>
     );
   }
@@ -300,7 +309,7 @@ function ChannelsTab({ channels, loading, onEdit }: { channels: Channel[] | unde
               {!c.enabled && <span className="rounded-full bg-surface-3 px-2 py-0.5 text-2xs text-fg-muted">Disabled</span>}
             </div>
             <p className="min-h-4 truncate font-mono text-2xs text-fg-subtle">{summary || "Credentials stored"}</p>
-            <div className="-mb-1 flex gap-1 border-t border-border pt-2">
+            <div className={cn("-mb-1 flex gap-1 border-t border-border pt-2", !canEdit && "hidden")}>
               <Button
                 variant="ghost"
                 size="sm"

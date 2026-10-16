@@ -1,12 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Bell, BellPlus, Bookmark, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
+import { Bell, BellPlus, Bookmark, KeyRound, LogOut, Settings, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ContainerTag } from "@/components/log/container-tag";
 import { containerStatus, StatusDot } from "@/components/log/status-dot";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { useInfo, useSavedSearches, useSetDemo } from "@/lib/api/queries";
+import { useAuthStatus, useCanEdit, useLogout } from "@/lib/auth";
 import { activeContainers, useLive } from "@/lib/live";
 import { cycleTheme } from "@/lib/theme";
 import { PRESET_LABEL, PRESETS, useTimeRange } from "@/lib/time-range";
@@ -46,6 +47,9 @@ export function CommandPalette() {
   const setDemo = useSetDemo();
   const setRange = useTimeRange((s) => s.setRange);
   const incidents = Object.values(useLive((s) => s.incidents));
+  const authMode = useAuthStatus().data?.mode;
+  const canEdit = useCanEdit();
+  const logout = useLogout();
 
   const run = (fn: () => void) => {
     setOpen(false);
@@ -143,9 +147,26 @@ export function CommandPalette() {
               <Item icon={BellPlus} value="new alert rule create" onSelect={() => run(() => void navigate({ to: "/alerts", search: { tab: "rules", newQuery: search.trim() || "level:>=error" } }))}>
                 Create alert rule{search.trim() && <span className="truncate font-mono text-xs text-accent">{search.trim()}</span>}
               </Item>
-              <Item icon={FlaskConical} value="demo mode toggle" onSelect={() => run(() => setDemo.mutate(!info.data?.demo))}>
-                {info.data?.demo ? "Stop demo mode" : "Start demo mode"}
-              </Item>
+              {canEdit && (
+                <Item icon={FlaskConical} value="demo mode toggle" onSelect={() => run(() => setDemo.mutate(!info.data?.demo))}>
+                  {info.data?.demo ? "Stop demo mode" : "Start demo mode"}
+                </Item>
+              )}
+              {authMode !== "none" && (
+                <>
+                  <Item icon={Settings} value="settings account password sessions" onSelect={() => run(() => void navigate({ to: "/settings", search: { tab: "account" } }))}>
+                    Account settings
+                  </Item>
+                  <Item icon={KeyRound} value="api tokens create token" onSelect={() => run(() => void navigate({ to: "/settings", search: { tab: "tokens" } }))}>
+                    API tokens
+                  </Item>
+                </>
+              )}
+              {authMode === "local" && (
+                <Item icon={LogOut} value="sign out log out logout" onSelect={() => run(() => logout.mutate())}>
+                  Sign out
+                </Item>
+              )}
               <Item icon={Keyboard} value="keyboard shortcuts help" onSelect={() => run(() => setShortcuts(true))} hint="?">
                 Keyboard shortcuts
               </Item>

@@ -66,6 +66,7 @@ type sim struct {
 	out      []line
 	pending  []line // lines generated for a later window (request completions, jobs)
 	restarts int
+	exitCode int // exit code of the last crash
 	pid      int
 	jobSeq   int
 	onEvent  func(storage.Event)
@@ -75,10 +76,53 @@ func newSim(opts Options, sources map[string]int64, rng *rand.Rand) *sim {
 	return &sim{opts: opts, sources: sources, rng: rng, pid: 1000 + rng.IntN(8000)}
 }
 
-func (s *sim) takeRestarts() int {
+func (s *sim) takeRestarts() (int, int) {
 	n := s.restarts
 	s.restarts = 0
-	return n
+	return n, s.exitCode
+}
+
+// effects describe how a scenario phase degrades request handling.
+type effects struct {
+	dbFactor  float64 // multiplier on query time
+	failP     float64 // probability a request fails with 5xx
+	queue     bool    // requests wait on locks (large added latency)
+	timeouts  bool    // failures are upstream timeouts (db pool exhausted)
+	dbFatal   bool    // db refuses new connections
+	cacheDown bool    // every cache lookup misses
+	bug       bool    // failures come from a bad release
+}
+
+func (s *sim) effectsAt(sc Scenario, phase Phase) effects {
+	e := effects{dbFactor: 1, failP: 0.004}
+	switch sc {
+	case ScenarioCascade:
+		switch phase {
+		case PhaseLatency:
+			e.dbFactor, e.queue = 8+s.rng.Float64()*14, true
+		case PhaseErrors:
+			e.dbFactor, e.failP, e.timeouts, e.dbFatal, e.cacheDown = 25, 0.38, true, true, true
+		case PhaseRestartLoop:
+			e.dbFactor, e.failP = 1.6, 0.05
+		}
+	case ScenarioBadDeploy:
+		switch phase {
+		case PhaseLatency:
+			e.failP, e.bug = 0.03, true
+		case PhaseErrors:
+			e.failP, e.bug = 0.08, true
+		case PhaseRestartLoop:
+			e.failP, e.bug = 0.05, true
+		}
+	case ScenarioCacheStorm:
+		switch phase {
+		case PhaseErrors:
+			e.dbFactor, e.cacheDown = 4, true
+		case PhaseLatency, PhaseRestartLoop:
+			e.dbFactor = 1.5
+		}
+	}
+	return e
 }
 
 func (s *sim) add(svc string, ts time.Time, stream model.Stream, text string) {
@@ -95,13 +139,14 @@ func (s *sim) window(t0 time.Time, dt time.Duration, emit func(ingest.RawLine) b
 	s.out = append(s.out[:0], s.pending...)
 	s.pending = s.pending[:0]
 	phase, _ := PhaseAt(t0, s.opts.Period)
+	sc := ScenarioAt(t0, s.opts.Period)
 
 	n := s.count(s.opts.Rate * diurnal(t0) * dt.Seconds())
 	for i := 0; i < n; i++ {
 		ts := t0.Add(time.Duration(s.rng.Float64() * float64(dt)))
-		s.request(ts, phase)
+		s.request(ts, sc, phase)
 	}
-	s.periodic(t0, dt, phase)
+	s.periodic(t0, dt, sc, phase)
 
 	sort.SliceStable(s.out, func(i, j int) bool { return s.out[i].ts.Before(s.out[j].ts) })
 	end := t0.Add(dt)
@@ -165,7 +210,7 @@ func jsonLine(fields map[string]any) string {
 	return string(b)
 }
 
-func (s *sim) request(ts time.Time, phase Phase) {
+func (s *sim) request(ts time.Time, sc Scenario, phase Phase) {
 	r := s.pickRoute()
 	rid := s.requestID()
 	user := 1000 + s.rng.IntN(9000)
@@ -174,27 +219,15 @@ func (s *sim) request(ts time.Time, phase Phase) {
 		path = fmt.Sprintf(r.path, 1000+s.rng.IntN(90000))
 	}
 
-	dbFactor := 1.0
-	failP := 0.004
-
-	switch phase {
-	case PhaseLatency:
-		dbFactor = 8 + s.rng.Float64()*14
-	case PhaseErrors:
-		dbFactor = 25
-		failP = 0.38
-	case PhaseRestartLoop:
-		dbFactor = 1.6
-		failP = 0.05
-	}
+	eff := s.effectsAt(sc, phase)
 	latency := r.baseMs * (0.6 + s.rng.ExpFloat64()*0.6)
-	if phase == PhaseLatency && s.rng.Float64() < 0.75 {
+	if eff.queue && s.rng.Float64() < 0.75 {
 		latency += 300 + s.rng.Float64()*1800 // requests queue behind lock waits
 	}
 	dbMs := 0.0
 	if r.dbQuery != "" {
-		dbMs = (0.4 + s.rng.ExpFloat64()*2.5) * dbFactor
-		if r.cached && s.rng.Float64() < 0.82 && phase != PhaseErrors {
+		dbMs = (0.4 + s.rng.ExpFloat64()*2.5) * eff.dbFactor
+		if r.cached && s.rng.Float64() < 0.82 && !eff.cacheDown {
 			dbMs = 0
 		}
 		latency += dbMs
@@ -203,9 +236,9 @@ func (s *sim) request(ts time.Time, phase Phase) {
 	if r.method == "POST" {
 		status = 201
 	}
-	failed := s.rng.Float64() < failP
+	failed := s.rng.Float64() < eff.failP
 	switch {
-	case failed && phase == PhaseErrors:
+	case failed && eff.timeouts:
 		status = []int{503, 504, 500}[s.rng.IntN(3)]
 		latency = 5000 + s.rng.Float64()*1000
 	case failed:
@@ -219,7 +252,10 @@ func (s *sim) request(ts time.Time, phase Phase) {
 	// cache lookup
 	if r.cached && status < 500 {
 		key := fmt.Sprintf("%s:%d", r.pattern[5:], user)
-		if dbMs == 0 {
+		if sc == ScenarioCacheStorm && eff.cacheDown && s.rng.Float64() < 0.1 {
+			s.add(SvcCache, ts.Add(300*time.Microsecond), model.StreamStderr,
+				fmt.Sprintf("%s ERROR set failed key=%q error=\"OOM command not allowed when used memory > 'maxmemory'\" request_id=%s", ts.Format("2006-01-02T15:04:05.000Z07:00"), key, rid))
+		} else if dbMs == 0 {
 			s.add(SvcCache, ts.Add(300*time.Microsecond), model.StreamStdout,
 				fmt.Sprintf("%s DEBUG cache hit key=%q ttl=%d request_id=%s", ts.Format("2006-01-02T15:04:05.000Z07:00"), key, 30+s.rng.IntN(270), rid))
 		} else {
@@ -230,7 +266,7 @@ func (s *sim) request(ts time.Time, phase Phase) {
 
 	// database
 	if dbMs > 0 {
-		if phase == PhaseErrors && s.rng.Float64() < 0.25 {
+		if eff.dbFatal && s.rng.Float64() < 0.25 {
 			s.add(SvcDB, ts.Add(2*time.Millisecond), model.StreamStderr, s.pg(ts, "FATAL", "sorry, too many clients already"))
 		} else if dbMs > 250 {
 			s.add(SvcDB, end.Add(-time.Millisecond), model.StreamStderr,
@@ -246,9 +282,13 @@ func (s *sim) request(ts time.Time, phase Phase) {
 		"status": status, "duration_ms": math.Round(latency*10) / 10, "request_id": rid, "user_id": user,
 	}
 	switch {
-	case status >= 500 && phase == PhaseErrors:
+	case status >= 500 && eff.timeouts:
 		level, msg = "error", "upstream timeout"
 		fields["error"] = "context deadline exceeded: pq: connection pool exhausted (max_open=20, in_use=20, wait=5s)"
+	case status >= 500 && eff.bug:
+		level, msg = "error", "unhandled exception"
+		fields["error"] = "assignment to entry in nil map"
+		fields["caller"] = "pricing/coupon.go:88"
 	case status >= 500:
 		level, msg = "error", "unhandled exception"
 		fields["error"] = []string{"runtime error: index out of range [3] with length 3", "json: cannot unmarshal string into Go struct field Order.total of type float64"}[s.rng.IntN(2)]
@@ -286,7 +326,7 @@ func (s *sim) request(ts time.Time, phase Phase) {
 	if r.enqueue != "" && status < 400 {
 		s.jobSeq++
 		jobTS := end.Add(time.Duration(20+s.rng.IntN(400)) * time.Millisecond)
-		s.workerJob(jobTS, r.enqueue, rid, phase)
+		s.workerJob(jobTS, r.enqueue, rid, sc, phase)
 	}
 }
 
@@ -311,13 +351,16 @@ func (s *sim) logrus(level string, ts time.Time, msg string, kv ...any) string {
 	return out
 }
 
-func (s *sim) workerJob(ts time.Time, job, rid string, phase Phase) {
-	if phase == PhaseRestartLoop {
+func (s *sim) workerJob(ts time.Time, job, rid string, sc Scenario, phase Phase) {
+	if sc == ScenarioCascade && phase == PhaseRestartLoop {
 		return // worker is crash-looping; jobs pile up
 	}
 	id := fmt.Sprintf("job_%06d", s.jobSeq%1000000)
 	dur := time.Duration(30+s.rng.ExpFloat64()*180) * time.Millisecond
-	if phase == PhaseErrors && s.rng.Float64() < 0.5 {
+	if sc == ScenarioMemoryLeak && phase != PhaseNormal {
+		dur *= 4 // GC thrashing
+	}
+	if sc == ScenarioCascade && phase == PhaseErrors && s.rng.Float64() < 0.5 {
 		attempt := 1 + s.rng.IntN(3)
 		s.add(SvcWorker, ts.Add(dur), model.StreamStderr, s.logrus("ERRO", ts.Add(dur), "job failed, will retry",
 			"job", job, "id", id, "attempt", attempt, "error", `"dial tcp 172.20.0.5:5432: connect: connection refused"`, "request_id", rid))
@@ -344,7 +387,7 @@ func ticks(t0 time.Time, dt, every, offset time.Duration) []time.Time {
 	return out
 }
 
-func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
+func (s *sim) periodic(t0 time.Time, dt time.Duration, sc Scenario, phase Phase) {
 	for _, t := range ticks(t0, dt, 10*time.Second, 0) {
 		s.add(SvcGateway, t, model.StreamStdout, fmt.Sprintf(`127.0.0.1 - - [%s] "GET /healthz HTTP/1.1" 200 2 "-" "docker-healthcheck" rt=0.000 uct=0.000`, t.Format("02/Jan/2006:15:04:05 -0700")))
 	}
@@ -358,7 +401,7 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
 		s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s INFO stats keys=%d hit_rate=%.2f evictions=%d mem_used=%dMB clients=%d",
 			t.Format("2006-01-02T15:04:05.000Z07:00"), 48000+s.rng.IntN(2000), 0.88+s.rng.Float64()*0.08, s.rng.IntN(40), 200+s.rng.IntN(30), 12+s.rng.IntN(6)))
 	}
-	if phase != PhaseRestartLoop {
+	if sc != ScenarioCascade || phase != PhaseRestartLoop {
 		for _, t := range ticks(t0, dt, 20*time.Second, 11*time.Second) {
 			s.add(SvcWorker, t, model.StreamStdout, s.logrus("DEBU", t, "scheduler tick", "queued", s.rng.IntN(12), "workers", 8))
 		}
@@ -377,17 +420,97 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
 			t.Format("2006-01-02T15:04:05.000Z07:00"), 240+s.rng.IntN(14)))
 	}
 
-	// A deploy of the api lands just before every incident: the "what changed?" clue.
-	start, lat, errs, _ := phaseBounds(s.opts.Period)
+	// In the deploy-driven scenarios an api deploy lands just before the incident: the
+	// "what changed?" clue. A bad release is rolled back at the end of its cycle.
+	start, lat, errs, loop := phaseBounds(s.opts.Period)
 	for _, t := range ticks(t0, dt, s.opts.Period, start-5*time.Second) {
+		tsc := ScenarioAt(t, s.opts.Period)
+		if tsc != ScenarioCascade && tsc != ScenarioBadDeploy {
+			continue
+		}
 		version := fmt.Sprintf("2.4.%d", (t.UnixNano()/int64(s.opts.Period))%40)
-		s.event(SvcAPI, t, storage.EventDeploy, "api redeployed with koozle-demo/api:"+version, 0, map[string]string{"image": "koozle-demo/api:" + version})
-		s.add(SvcAPI, t.Add(800*time.Millisecond), model.StreamStdout, jsonLine(map[string]any{
-			"time": t.Add(800 * time.Millisecond).UTC().Format(time.RFC3339Nano), "level": "info", "logger": "main", "msg": "starting api", "version": version, "pool_max_open": 20,
-		}))
+		if tsc == ScenarioBadDeploy {
+			version = fmt.Sprintf("2.5.0-rc.%d", (t.UnixNano()/int64(s.opts.Period))%9+1)
+		}
+		s.deploy(t, version, "api redeployed with koozle-demo/api:"+version)
+	}
+	for _, t := range ticks(t0, dt, s.opts.Period, start+lat+errs+loop-8*time.Second) {
+		if ScenarioAt(t, s.opts.Period) == ScenarioBadDeploy {
+			s.deploy(t, "2.4.9", "api rolled back to koozle-demo/api:2.4.9")
+		}
 	}
 	loopStart := start + lat + errs
 
+	switch sc {
+	case ScenarioCascade:
+		s.cascade(t0, dt, phase, loopStart)
+	case ScenarioMemoryLeak:
+		s.memoryLeak(t0, dt, phase, loopStart)
+	case ScenarioCacheStorm:
+		s.cacheStorm(t0, dt, phase)
+	}
+}
+
+func (s *sim) deploy(t time.Time, version, msg string) {
+	s.event(SvcAPI, t, storage.EventDeploy, msg, 0, map[string]string{"image": "koozle-demo/api:" + version})
+	s.add(SvcAPI, t.Add(800*time.Millisecond), model.StreamStdout, jsonLine(map[string]any{
+		"time": t.Add(800 * time.Millisecond).UTC().Format(time.RFC3339Nano), "level": "info", "logger": "main", "msg": "starting api", "version": version, "pool_max_open": 20,
+	}))
+}
+
+// memoryLeak: heap warnings climb, GC pauses get long, then a single OOM kill and restart.
+func (s *sim) memoryLeak(t0 time.Time, dt time.Duration, phase Phase, loopStart time.Duration) {
+	switch phase {
+	case PhaseLatency, PhaseErrors:
+		for _, t := range ticks(t0, dt, 10*time.Second, 6*time.Second) {
+			off := time.Duration(t.UnixNano() % int64(s.opts.Period))
+			heap := 300 + int(float64(off-(loopStart-110*time.Second))/float64(110*time.Second)*200)
+			s.add(SvcWorker, t, model.StreamStdout, s.logrus("WARN", t, "heap usage high", "heap_mb", max(300, min(505, heap)), "limit_mb", 512, "goroutines", 900+s.rng.IntN(400)))
+		}
+		if phase == PhaseErrors {
+			for _, t := range ticks(t0, dt, 4*time.Second, time.Second) {
+				s.add(SvcWorker, t, model.StreamStderr, s.logrus("ERRO", t, "gc pause exceeded budget", "pause_ms", 400+s.rng.IntN(900), "budget_ms", 100))
+			}
+		}
+	case PhaseRestartLoop:
+		for _, t := range ticks(t0, dt, s.opts.Period, loopStart+5*time.Second) {
+			s.restarts++
+			s.exitCode = 137
+			s.add(SvcWorker, t, model.StreamStderr, "fatal error: runtime: out of memory")
+			s.event(SvcWorker, t.Add(time.Millisecond), storage.EventOOM, "worker killed: memory limit 512MiB exceeded", 137, nil)
+			s.event(SvcWorker, t.Add(2*time.Millisecond), storage.EventDie, "worker exited (137)", 137, nil)
+			s.event(SvcWorker, t.Add(3*time.Second), storage.EventRestart, "restarted by policy on-failure", 0, nil)
+			t1 := t.Add(3500 * time.Millisecond)
+			s.add(SvcWorker, t1, model.StreamStdout, s.logrus("INFO", t1, "starting worker", "version", "1.8.2", "commit", "9f3c2ab", "concurrency", 8))
+		}
+	}
+}
+
+// cacheStorm: eviction pressure, then the cache refuses writes and the api falls back to
+// the database.
+func (s *sim) cacheStorm(t0 time.Time, dt time.Duration, phase Phase) {
+	stamp := func(t time.Time) string { return t.Format("2006-01-02T15:04:05.000Z07:00") }
+	switch phase {
+	case PhaseLatency:
+		for _, t := range ticks(t0, dt, 5*time.Second, 2*time.Second) {
+			s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s WARN eviction pressure high used_memory=%dMB maxmemory=256MB policy=allkeys-lru", stamp(t), 250+s.rng.IntN(6)))
+		}
+	case PhaseErrors:
+		for _, t := range ticks(t0, dt, 3*time.Second, time.Second) {
+			s.add(SvcAPI, t, model.StreamStdout, jsonLine(map[string]any{
+				"time": t.UTC().Format(time.RFC3339Nano), "level": "warn", "logger": "cache", "msg": "cache unavailable, falling back to database", "error": "OOM command not allowed",
+			}))
+		}
+	case PhaseRestartLoop:
+		for _, t := range ticks(t0, dt, 20*time.Second, 5*time.Second) {
+			s.add(SvcCache, t, model.StreamStdout, fmt.Sprintf("%s INFO memory back under limit used_memory=%dMB evicted_keys=%d", stamp(t), 180+s.rng.IntN(30), 20000+s.rng.IntN(9000)))
+		}
+	}
+}
+
+// cascade: db lock contention, then the pool is exhausted everywhere, then the worker
+// crash-loops.
+func (s *sim) cascade(t0 time.Time, dt time.Duration, phase Phase, loopStart time.Duration) {
 	switch phase {
 	case PhaseLatency:
 		for _, t := range ticks(t0, dt, 6*time.Second, 2*time.Second) {
@@ -423,8 +546,10 @@ func (s *sim) crashLoop(t0 time.Time, dt time.Duration, loopStart time.Duration)
 	}
 	for _, t := range ticks(t0, dt, 15*time.Second, 9*time.Second) {
 		s.restarts++
+		s.exitCode = 2
 		// The first crash of each loop is an OOM kill; the rest are panics.
 		if time.Duration(t.UnixNano()%int64(s.opts.Period))-loopStart < 15*time.Second {
+			s.exitCode = 137
 			for i, l := range []string{
 				"fatal error: runtime: out of memory",
 				"runtime stack:",

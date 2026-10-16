@@ -85,6 +85,25 @@ type Demo struct {
 	Backfill Duration `yaml:"backfill"`
 }
 
+type AuthProxy struct {
+	Header      string   `yaml:"header"`
+	DefaultRole string   `yaml:"default_role"`
+	Admins      []string `yaml:"admins"`
+}
+
+type Auth struct {
+	Mode          string   `yaml:"mode"` // local | proxy | none
+	SessionTTL    Duration `yaml:"session_ttl"`
+	AdminUser     string   `yaml:"admin_user"`
+	AdminPassword string   `yaml:"admin_password"`
+	SetupCode     string   `yaml:"setup_code"`
+	MetricsPublic bool     `yaml:"metrics_public"`
+	SecureCookie  bool     `yaml:"secure_cookie"`
+	// TrustedProxies may set X-Forwarded-For/-Proto (and the user header in proxy mode).
+	TrustedProxies []string  `yaml:"trusted_proxies"`
+	Proxy          AuthProxy `yaml:"proxy"`
+}
+
 type Config struct {
 	Addr      string    `yaml:"addr"`
 	PublicURL string    `yaml:"public_url"` // used for links in alerts
@@ -94,6 +113,10 @@ type Config struct {
 	Docker    Docker    `yaml:"docker"`
 	Demo      Demo      `yaml:"demo"`
 	Retention Retention `yaml:"retention"`
+	Auth      Auth      `yaml:"auth"`
+	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
+	// generated in the data directory.
+	SecretKey string `yaml:"secret_key"`
 }
 
 // Default returns the zero-config settings.
@@ -106,6 +129,7 @@ func Default() Config {
 		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "koozle.ignore"},
 		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
 		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
+		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
 	}
 }
 
@@ -180,6 +204,33 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 			errs = append(errs, fmt.Sprintf("KOOZLE_RETENTION_SIZE: %v", err))
 		}
 		cfg.Retention.MaxSize = Bytes(n)
+	}
+	list := func(key string, dst *[]string) {
+		if v := getenv(key); v != "" {
+			*dst = nil
+			for _, x := range strings.Split(v, ",") {
+				if x = strings.TrimSpace(x); x != "" {
+					*dst = append(*dst, x)
+				}
+			}
+		}
+	}
+	str("KOOZLE_AUTH", &cfg.Auth.Mode)
+	dur("KOOZLE_SESSION_TTL", &cfg.Auth.SessionTTL)
+	str("KOOZLE_ADMIN_USER", &cfg.Auth.AdminUser)
+	str("KOOZLE_ADMIN_PASSWORD", &cfg.Auth.AdminPassword)
+	str("KOOZLE_SETUP_CODE", &cfg.Auth.SetupCode)
+	boolean("KOOZLE_METRICS_PUBLIC", &cfg.Auth.MetricsPublic)
+	boolean("KOOZLE_SECURE_COOKIE", &cfg.Auth.SecureCookie)
+	list("KOOZLE_TRUSTED_PROXIES", &cfg.Auth.TrustedProxies)
+	str("KOOZLE_AUTH_PROXY_HEADER", &cfg.Auth.Proxy.Header)
+	str("KOOZLE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
+	list("KOOZLE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
+	str("KOOZLE_SECRET_KEY", &cfg.SecretKey)
+	switch cfg.Auth.Mode {
+	case "local", "proxy", "none":
+	default:
+		errs = append(errs, fmt.Sprintf("KOOZLE_AUTH: must be local, proxy or none (got %q)", cfg.Auth.Mode))
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid environment: %s", strings.Join(errs, "; "))

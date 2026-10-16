@@ -6,8 +6,8 @@ with the web UI embedded, no external database, nothing to configure.
 
 ![Overview](docs/screenshots/overview-dark.png)
 
-> Status: **Milestone 2 (Intelligence)** — live tail, persistence and search, plus log
-> templates, anomaly detection, incidents and alerting. The AI copilot, correlation and
+> Status: **Milestone 2.1** — live tail, persistence and search, log templates, anomaly
+> detection, incidents and alerting, with accounts, roles and API tokens built in. The AI copilot, correlation and
 > multi-host fleets follow in later milestones (see [the roadmap](#roadmap)).
 
 ## Quick start
@@ -19,17 +19,29 @@ docker run -d --name koozle -p 7070:7070 \
   ghcr.io/kidyoh/koozle:latest
 ```
 
-Open <http://localhost:7070>. Every container on the host appears within a second.
+Open <http://localhost:7070> and create the admin account. The first visit asks for a
+one-time **setup code** that Koozle prints in its log, so only someone with access to the
+host can claim a fresh instance:
+
+```sh
+docker logs koozle 2>&1 | grep setup_code
+```
+
+(Or skip the setup page entirely: add `-e KOOZLE_ADMIN_PASSWORD=…` and sign in as `admin`.)
+Every container on the host appears within a second.
 
 No containers handy? Click **Try demo mode** on the welcome screen, or start it directly:
 
 ```sh
-docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false ghcr.io/kidyoh/koozle:latest
+docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
+  -e KOOZLE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/koozle:latest   # sign in as admin
 ```
 
 Demo mode simulates a five-service shop (gateway, api, worker, db, cache) with realistic
-mixed-format logs, request IDs that flow across services, and a scripted incident every five
-minutes: latency spike → errors → worker restart loop.
+mixed-format logs and request IDs that flow across services. Every ten minutes an incident
+plays out, rotating through four scenarios: a deploy that exhausts the database pool and
+cascades into a worker crash loop, a buggy API release that is rolled back, a worker memory
+leak ending in an OOM kill, and a cache that hits its memory limit.
 
 > The image is not published to GHCR yet — until it is, build it locally with
 > `make docker` (tag `koozle:latest`) or run the binary directly (below).
@@ -116,6 +128,12 @@ builder replays the last seven days and shows when it would have fired.
 
 ![Rule builder](docs/screenshots/alerts-builder-dark.png)
 
+**Accounts and API tokens** — sign-in is on by default. Admins manage alerts, demo mode and
+users; viewers get read-only access (and can save searches). Each user can create API tokens
+(`Authorization: Bearer kzl_…`) for scripts and for Prometheus to scrape `/metrics`, and can
+see and sign out their sessions. Behind Authelia, Authentik or oauth2-proxy, set
+`KOOZLE_AUTH=proxy` to trust the proxy's user header instead. See [Security](#security).
+
 **Keyboard first** — <kbd>Ctrl/⌘ K</kbd> command palette, <kbd>/</kbd> search, <kbd>g o</kbd>
 overview, <kbd>g l</kbd> live logs, <kbd>g e</kbd> explore, <kbd>g p</kbd> patterns,
 <kbd>g a</kbd> anomalies, <kbd>g r</kbd> alert rules, <kbd>[</kbd> sidebar,
@@ -141,12 +159,21 @@ Everything has a default. Settings come from environment variables, optionally a
 | `KOOZLE_DEMO` | `false` | start demo mode |
 | `KOOZLE_DEMO_PERIOD` / `KOOZLE_DEMO_BACKFILL` | `10m` / `1h` | incident cycle and generated history |
 | `KOOZLE_PUBLIC_URL` | the listen address | base URL for links in alert notifications |
+| `KOOZLE_AUTH` | `local` | `local` (accounts), `proxy` (trusted reverse-proxy header) or `none` |
+| `KOOZLE_ADMIN_USER` / `KOOZLE_ADMIN_PASSWORD` | `admin` / unset | create this admin on first start instead of using the setup page |
+| `KOOZLE_SETUP_CODE` | random | fix the one-time setup code (automation) |
+| `KOOZLE_SESSION_TTL` | `30d` | session lifetime (extended while in use) |
+| `KOOZLE_METRICS_PUBLIC` | `false` | serve `/metrics` without a token |
+| `KOOZLE_TRUSTED_PROXIES` | `127.0.0.1,::1` | addresses whose `X-Forwarded-For`/`-Proto` (and proxy user header) are trusted |
+| `KOOZLE_AUTH_PROXY_HEADER` / `_DEFAULT_ROLE` / `_ADMINS` | `Remote-User` / `viewer` / none | proxy mode: user header, role for new users, usernames that are always admins |
+| `KOOZLE_SECURE_COOKIE` | `false` | always mark the session cookie `Secure` (it is already for HTTPS requests) |
+| `KOOZLE_SECRET_KEY` | generated `secret.key` | key that encrypts alert channel credentials at rest |
 | `KOOZLE_LOG_LEVEL` / `KOOZLE_LOG_FORMAT` | `info` / `text` | Koozle's own logs (`json` for structured) |
 | `KOOZLE_PPROF` | unset | `1` exposes `/debug/pprof` |
 
 Per-container retention rules (`retention.rules`) are YAML-only.
 
-### Security notes
+### Security
 
 * The image runs as root by default because the Docker socket is root-owned. Koozle only
   makes read calls. To run unprivileged:
@@ -154,8 +181,26 @@ Per-container retention rules (`retention.rules`) are YAML-only.
 * `:ro` on a socket mount does **not** make the Docker API read-only; use a socket proxy
   (for example `tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`) and point
   `KOOZLE_DOCKER_HOST` at it if you need that guarantee.
-* There is no authentication in milestone 1 — bind to localhost or put it behind a proxy.
-  Auth, RBAC and OIDC arrive in milestone 5.
+* **Sign-in** is required for the API, the live streams and `/metrics`. Only `/healthz` and
+  the UI's static files are public.
+  * Passwords are hashed with argon2id (minimum 10 characters, no composition rules).
+  * Sessions are random 256-bit tokens in an `HttpOnly`, `SameSite=Lax` cookie (`Secure`
+    over HTTPS). Only their SHA-256 is stored, and they slide for 30 days.
+  * State-changing requests made with the cookie must come from Koozle's own pages
+    (Fetch Metadata / `Origin` check).
+  * Failed sign-ins are slowed down per client address, with exponential delays after five
+    failures. Behind a reverse proxy, list it in `KOOZLE_TRUSTED_PROXIES` so the real
+    client address is used.
+* **Locked out?** Run `docker exec koozle /koozle reset-password admin`. It prints a new
+  password, re-enables the account as admin and signs it out everywhere.
+* **Alert channel credentials** (webhook URLs, bot tokens, SMTP passwords) are encrypted
+  with AES-256-GCM, and the API never returns them.
+  * The key comes from `KOOZLE_SECRET_KEY`, or from `secret.key` (mode 0600) generated in
+    the data directory.
+  * Set the env var to keep the key out of the data volume and its backups. If the key is
+    lost, the channels must be re-entered.
+* `KOOZLE_AUTH=none` turns authentication off entirely, for use behind another gateway.
+  Koozle logs a warning at startup when it is set.
 
 ## Architecture
 
@@ -222,9 +267,11 @@ features,lib}`, `deploy/`, `scripts/loadtest`, `docs/`.
    heatmap, fleet hex grid, Anomalies & Incidents, Alerts pages.
 3. AI copilot — provider abstraction, tool-calling agent, redaction, cited streaming answers.
 4. Correlation + fleet — request timelines, service graph, gRPC/mTLS agents.
-5. Actions + auth — container actions, exec, RBAC, audit log, OIDC.
+5. Actions + access — container actions, exec, fine-grained RBAC, audit log, OIDC (local
+   accounts, roles, API tokens and proxy auth already ship).
 6. Scale — ClickHouse backend, Kubernetes, hardening.
 
-Milestone notes: [M1](docs/milestones/m1.md) · [M2](docs/milestones/m2.md). Screenshots of
+Milestone notes: [M1](docs/milestones/m1.md) · [M2](docs/milestones/m2.md) ·
+[M2.1 — authentication](docs/milestones/m2.1.md). Screenshots of
 every page in both themes are in [`docs/screenshots`](docs/screenshots) (regenerate with
 `node web/scripts/screenshots.mjs` against a running demo).

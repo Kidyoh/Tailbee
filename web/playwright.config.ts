@@ -20,14 +20,18 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     launchOptions: chromium ? { executablePath: chromium } : {},
   },
+  projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "flows", dependencies: ["setup"], use: { storageState: "e2e/.auth/admin.json" } },
+  ],
   webServer: [
     {
-      command: `rm -rf /tmp/koozle-e2e-demo && KOOZLE_ADDR=:7171 KOOZLE_DATA_DIR=/tmp/koozle-e2e-demo KOOZLE_DEMO=1 KOOZLE_DEMO_BACKFILL=40m KOOZLE_DOCKER=false ${bin}`,
+      command: `rm -rf /tmp/koozle-e2e-demo && KOOZLE_ADDR=:7171 KOOZLE_DATA_DIR=/tmp/koozle-e2e-demo KOOZLE_DEMO=1 KOOZLE_DEMO_BACKFILL=40m KOOZLE_DOCKER=false KOOZLE_ADMIN_PASSWORD=e2e-admin-password ${bin}`,
       url: "http://localhost:7171/healthz",
       reuseExistingServer: false,
     },
     {
-      command: `rm -rf /tmp/koozle-e2e-empty && KOOZLE_ADDR=:7172 KOOZLE_DATA_DIR=/tmp/koozle-e2e-empty KOOZLE_DOCKER=false ${bin}`,
+      command: `rm -rf /tmp/koozle-e2e-empty && KOOZLE_ADDR=:7172 KOOZLE_DATA_DIR=/tmp/koozle-e2e-empty KOOZLE_DOCKER=false KOOZLE_SETUP_CODE=E2ESE-TUPCD ${bin}`,
       url: "http://localhost:7172/healthz",
       reuseExistingServer: false,
     },
