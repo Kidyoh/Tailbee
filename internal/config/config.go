@@ -87,6 +87,7 @@ type Demo struct {
 
 type Config struct {
 	Addr      string    `yaml:"addr"`
+	PublicURL string    `yaml:"public_url"` // used for links in alerts
 	DataDir   string    `yaml:"data_dir"`
 	LogLevel  string    `yaml:"log_level"`
 	LogFormat string    `yaml:"log_format"`
@@ -103,7 +104,7 @@ func Default() Config {
 		LogLevel:  "info",
 		LogFormat: "text",
 		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "koozle.ignore"},
-		Demo:      Demo{Period: Duration(5 * time.Minute), Backfill: Duration(time.Hour)},
+		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
 		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
 	}
 }
@@ -155,6 +156,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 		}
 	}
 	str("KOOZLE_ADDR", &cfg.Addr)
+	str("KOOZLE_PUBLIC_URL", &cfg.PublicURL)
 	str("KOOZLE_DATA_DIR", &cfg.DataDir)
 	str("KOOZLE_LOG_LEVEL", &cfg.LogLevel)
 	str("KOOZLE_LOG_FORMAT", &cfg.LogFormat)

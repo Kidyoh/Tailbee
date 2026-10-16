@@ -54,7 +54,8 @@ func (s *Server) registerMeta(api huma.API) {
 			out.Body.Docker = s.DockerStatus()
 		}
 		out.Body.Demo = s.Demo != nil && s.Demo.Running()
-		out.Body.Features = map[string]bool{"search": true, "live": true, "ai": false, "anomalies": false, "alerts": false, "actions": false}
+		out.Body.Features = map[string]bool{"search": true, "live": true, "ai": false, "patterns": s.Templates != nil,
+			"anomalies": s.Engine != nil, "alerts": s.Alerts != nil, "actions": false}
 		out.Body.Retention.MaxAgeHours = s.Retention.MaxAge.Hours()
 		out.Body.Retention.MaxBytes = s.Retention.MaxBytes
 		return out, nil

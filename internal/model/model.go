@@ -108,6 +108,8 @@ type Entry struct {
 	// JSON is set when Message itself is a JSON object; Fields are then derived from it and
 	// not stored separately.
 	JSON bool `json:"-"`
+	// NewTemplate is set on the first line that created its template.
+	NewTemplate bool `json:"-"`
 }
 
 // FieldsJSON encodes Fields as a JSON object for storage; returns "" when there are none.

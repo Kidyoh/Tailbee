@@ -30,6 +30,7 @@ const (
 	KeyHost      Key = "host"
 	KeyStream    Key = "stream"
 	KeyRequestID Key = "request_id"
+	KeyTemplate  Key = "template"
 	KeyField     Key = "field"
 )
 
@@ -38,14 +39,15 @@ var keyAliases = map[string]Key{
 	"container": KeyContainer, "c": KeyContainer, "name": KeyContainer,
 	"project": KeyProject, "compose": KeyProject,
 	"service": KeyService, "svc": KeyService,
-	"image":      KeyImage,
-	"host":       KeyHost,
-	"stream":     KeyStream,
+	"image":    KeyImage,
+	"host":     KeyHost,
+	"stream":   KeyStream,
+	"template": KeyTemplate, "pattern": KeyTemplate,
 	"request_id": KeyRequestID, "rid": KeyRequestID, "trace": KeyRequestID, "trace_id": KeyRequestID, "req": KeyRequestID,
 }
 
 // KnownKeys lists the canonical metadata keys plus time keys, for autocomplete.
-var KnownKeys = []string{"level", "container", "project", "service", "image", "host", "stream", "request_id", "since", "until"}
+var KnownKeys = []string{"level", "container", "project", "service", "image", "host", "stream", "request_id", "template", "since", "until"}
 
 // Cmp is a comparison operator for field filters.
 type Cmp string
@@ -114,7 +116,7 @@ func (q *Query) HasContentTerms() bool {
 		return true
 	}
 	for _, f := range q.Filters {
-		if f.Key == KeyField || f.Key == KeyRequestID || f.Key == KeyStream {
+		if f.Key == KeyField || f.Key == KeyRequestID || f.Key == KeyStream || f.Key == KeyTemplate {
 			return true
 		}
 	}
@@ -337,6 +339,13 @@ func (p *parser) filter(start int, rawKey string, negate bool) error {
 		f.Values = []string{value}
 	} else {
 		f.Values = splitValues(value)
+	}
+	if f.Key == KeyTemplate {
+		for _, v := range f.Values {
+			if _, err := strconv.ParseInt(v, 10, 64); err != nil {
+				return p.errf(start, p.i, "template needs a numeric id")
+			}
+		}
 	}
 	if f.Key == KeyStream {
 		for _, v := range f.Values {

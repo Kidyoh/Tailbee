@@ -67,7 +67,22 @@ type Pipeline struct {
 	// lastLevel remembers each source's previous level so continuation lines (stack traces)
 	// inherit it.
 	lastLevel map[int64]levelMemo
+
+	hooks Hooks
 }
+
+// Hooks extend the pipeline with intelligence stages.
+type Hooks struct {
+	// Assign runs on every parsed entry (e.g. template mining) before IDs are assigned.
+	Assign func(e *model.Entry)
+	// Observe receives every batch (including backfilled history) after IDs are assigned.
+	Observe []func(entries []model.Entry)
+	// AfterWrite runs on the writer goroutine after each persisted batch.
+	AfterWrite func(ctx context.Context)
+}
+
+// SetHooks installs hooks; call before Run.
+func (p *Pipeline) SetHooks(h Hooks) { p.hooks = h }
 
 type levelMemo struct {
 	level model.Level
@@ -142,6 +157,9 @@ func (p *Pipeline) Run(ctx context.Context) {
 				}
 				p.publish(fresh)
 			}
+			for _, obs := range p.hooks.Observe {
+				obs(batch)
+			}
 			unwritten = append(unwritten, batch...)
 			batch = batch[:0:0]
 		}
@@ -207,6 +225,9 @@ func (p *Pipeline) write(batch []model.Entry) {
 		time.Sleep(time.Duration(attempt+1) * 200 * time.Millisecond)
 	}
 	metrics.IngestBatchSeconds.Observe(time.Since(start).Seconds())
+	if p.hooks.AfterWrite != nil {
+		p.hooks.AfterWrite(ctx)
+	}
 }
 
 func (p *Pipeline) parse(l RawLine) model.Entry {
@@ -224,6 +245,9 @@ func (p *Pipeline) parse(l RawLine) model.Entry {
 		e.Level = prev.level
 	}
 	p.lastLevel[l.SourceID] = levelMemo{level: e.Level, ts: l.TS}
+	if p.hooks.Assign != nil {
+		p.hooks.Assign(&e)
+	}
 	metrics.IngestLines.WithLabelValues(e.Level.String()).Inc()
 	metrics.IngestBytes.Add(float64(len(l.Line)))
 	return e

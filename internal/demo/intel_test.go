@@ -1,0 +1,89 @@
+package demo_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/kidyoh/koozle/internal/anomaly"
+	"github.com/kidyoh/koozle/internal/demo"
+	"github.com/kidyoh/koozle/internal/ingest"
+	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/koozle/internal/templates"
+)
+
+// runStack replays an hour of demo history through the full intelligence stack and returns
+// the anomalies by kind.
+func runStack(t *testing.T, seed uint64) map[string]int {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store, err := sqlite.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	reg := registry.New()
+	pipe := ingest.NewPipeline(ingest.Config{}, store, ingest.NewHub(), ingest.NewMeter(), nil)
+	tmpl, err := templates.NewService(ctx, store, templates.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := anomaly.New(anomaly.Config{}, store, anomaly.Lookups{
+		Container: reg.Lookup,
+		Template: func(id int64) (anomaly.TemplateInfo, bool) {
+			tp, ok := tmpl.Miner.Get(id)
+			return anomaly.TemplateInfo{Text: tp.Text(), Level: tp.Level}, ok
+		},
+	}, nil)
+	eng.Restore(ctx)
+	pipe.SetHooks(ingest.Hooks{Assign: tmpl.Assign, Observe: []func([]model.Entry){eng.Observe}, AfterWrite: func(ctx context.Context) { _ = tmpl.Persist(ctx) }})
+	pctx, stopPipe := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { pipe.Run(pctx); close(done) }()
+	go eng.Start(ctx)
+
+	d := demo.New(demo.Options{Backfill: time.Hour, Seed: seed}, reg, store, pipe, nil)
+	d.SetEventRecorder(eng)
+	if err := d.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// wait for the backfill to be processed
+	deadline := time.Now().Add(60 * time.Second)
+	var prev int64 = -1
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		st, _ := store.Stats(ctx)
+		if st.Lines == prev && st.Lines > 0 {
+			break
+		}
+		prev = st.Lines
+	}
+	time.Sleep(3 * time.Second)
+	d.Stop()
+	stopPipe()
+	<-done
+	list, _ := store.Anomalies(ctx, storage.AnomalyQuery{Limit: 10000})
+	out := map[string]int{}
+	for _, a := range list {
+		out[a.Kind]++
+	}
+	return out
+}
+
+func TestDemoHistoryProducesConsistentIncidents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow")
+	}
+	for i := 0; i < 3; i++ {
+		got := runStack(t, uint64(11+i))
+		t.Logf("run %d: %v", i, got)
+		// six incident cycles in an hour; the first falls in the warm-up period
+		if got[anomaly.KindErrorSpike] < 15 || got[anomaly.KindRestartLoop] < 5 || got[anomaly.KindOOM] < 5 {
+			t.Fatalf("run %d: too few anomalies: %v", i, got)
+		}
+	}
+}

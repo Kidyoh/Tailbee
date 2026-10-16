@@ -34,7 +34,7 @@ func (p Phase) String() string {
 
 // Options configure the simulator.
 type Options struct {
-	Period   time.Duration // incident cycle length (default 5m)
+	Period   time.Duration // incident cycle length (default 10m)
 	Backfill time.Duration // history generated on start (default 1h)
 	Rate     float64       // base requests per second (default 9)
 	Seed     uint64
@@ -42,7 +42,7 @@ type Options struct {
 
 func (o *Options) defaults() {
 	if o.Period <= 0 {
-		o.Period = 5 * time.Minute
+		o.Period = 10 * time.Minute
 	}
 	if o.Backfill < 0 {
 		o.Backfill = 0
@@ -61,15 +61,7 @@ func (o *Options) defaults() {
 // backfilled history and live data line up.
 func PhaseAt(t time.Time, period time.Duration) (Phase, time.Duration) {
 	off := time.Duration(t.UnixNano() % int64(period))
-	// incident occupies the last 170s of each cycle (scaled down for short periods)
-	scale := float64(period) / float64(5*time.Minute)
-	if scale > 1 {
-		scale = 1
-	}
-	lat := time.Duration(60 * scale * float64(time.Second))
-	errs := time.Duration(50 * scale * float64(time.Second))
-	loop := time.Duration(60 * scale * float64(time.Second))
-	start := period - lat - errs - loop
+	start, lat, errs, _ := phaseBounds(period)
 	switch {
 	case off < start:
 		return PhaseNormal, off
@@ -80,6 +72,24 @@ func PhaseAt(t time.Time, period time.Duration) (Phase, time.Duration) {
 	default:
 		return PhaseRestartLoop, off - start - lat - errs
 	}
+}
+
+// phaseBounds returns when the incident starts within a cycle and how long each phase lasts.
+// The incident occupies the last 170s of each cycle (scaled down for short periods).
+func phaseBounds(period time.Duration) (start, lat, errs, loop time.Duration) {
+	scale := float64(period) / float64(5*time.Minute)
+	if scale > 1 {
+		scale = 1
+	}
+	lat = time.Duration(60 * scale * float64(time.Second))
+	errs = time.Duration(50 * scale * float64(time.Second))
+	loop = time.Duration(60 * scale * float64(time.Second))
+	return period - lat - errs - loop, lat, errs, loop
+}
+
+// EventRecorder receives simulated container events (deploys, crashes, OOM kills).
+type EventRecorder interface {
+	RecordEvent(ctx context.Context, ev storage.Event)
 }
 
 // Service names in the simulated stack.
@@ -109,6 +119,8 @@ type Demo struct {
 	pipe  *ingest.Pipeline
 	log   *slog.Logger
 
+	events EventRecorder
+
 	mu      sync.Mutex
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -117,8 +129,14 @@ type Demo struct {
 
 func New(opts Options, reg *registry.Registry, store storage.Store, pipe *ingest.Pipeline, log *slog.Logger) *Demo {
 	opts.defaults()
+	if log == nil {
+		log = slog.Default()
+	}
 	return &Demo{opts: opts, reg: reg, store: store, pipe: pipe, log: log, sources: map[string]int64{}}
 }
+
+// SetEventRecorder sets where simulated container events go; call before Start.
+func (d *Demo) SetEventRecorder(r EventRecorder) { d.events = r }
 
 // Running reports whether the simulator is active.
 func (d *Demo) Running() bool {
@@ -187,6 +205,11 @@ func (d *Demo) Stop() {
 func (d *Demo) run(ctx context.Context, start time.Time) {
 	defer close(d.done)
 	sim := newSim(d.opts, d.sources, rand.New(rand.NewPCG(d.opts.Seed, 42)))
+	sim.onEvent = func(ev storage.Event) {
+		if d.events != nil {
+			d.events.RecordEvent(ctx, ev)
+		}
+	}
 	emit := func(l ingest.RawLine) bool { return d.pipe.Submit(ctx, l) == nil }
 
 	// History: one-second windows from start-Backfill to start, as fast as the pipeline accepts.

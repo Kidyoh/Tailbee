@@ -21,6 +21,7 @@ type meterSlot struct {
 	total   int64
 	levels  [model.LevelFatal + 1]int64
 	sources map[int64]int64
+	errors  map[int64]int64
 }
 
 // RatePoint is one second of ingest activity.
@@ -63,6 +64,12 @@ func (m *Meter) Observe(entries []model.Entry) {
 		s.total++
 		s.levels[entries[i].Level]++
 		s.sources[entries[i].SourceID]++
+		if entries[i].Level >= model.LevelError {
+			if s.errors == nil {
+				s.errors = map[int64]int64{}
+			}
+			s.errors[entries[i].SourceID]++
+		}
 	}
 }
 
@@ -119,4 +126,29 @@ func (m *Meter) Rates(window int) (total, errors float64, perSource map[int64]fl
 		perSource[id] /= w
 	}
 	return float64(t) / w, float64(e) / w, perSource
+}
+
+// SourceErrors returns error+fatal lines per source over the last window seconds.
+func (m *Meter) SourceErrors(window int) map[int64]int64 {
+	if window < 1 {
+		window = 1
+	}
+	if window > meterSeconds-1 {
+		window = meterSeconds - 1
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.nowFunc().Unix()
+	out := map[int64]int64{}
+	for i := 0; i <= window; i++ {
+		sec := now - int64(i)
+		s := &m.slots[sec%meterSeconds]
+		if s.sec != sec {
+			continue
+		}
+		for id, n := range s.errors {
+			out[id] += n
+		}
+	}
+	return out
 }

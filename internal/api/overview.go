@@ -35,7 +35,7 @@ type OverviewOutput struct {
 		ErrorRate   float64            `json:"errorRate" doc:"Error+fatal lines/sec over the last minute"`
 		RangeLines  int64              `json:"rangeLines"`
 		RangeErrors int64              `json:"rangeErrors"`
-		Incidents   int                `json:"incidents" doc:"Active incidents (anomaly engine arrives in milestone 2)"`
+		Incidents   int                `json:"incidents" doc:"Open incidents right now"`
 		Storage     storage.Stats      `json:"storage"`
 		Spark       Sparkline          `json:"spark" doc:"Per-bucket counts over the requested range"`
 		Live        []ingest.RatePoint `json:"live" doc:"Per-second ingest for the last two minutes"`
@@ -80,6 +80,13 @@ func (s *Server) registerOverview(api huma.API) {
 		out := &OverviewOutput{}
 		out.Body.Containers = countContainers(s.Registry.List())
 		out.Body.LogRate, out.Body.ErrorRate, _ = s.Meter.Rates(60)
+		if s.Engine != nil {
+			for _, in := range s.Engine.ActiveIncidents() {
+				if in.Title != "" {
+					out.Body.Incidents++
+				}
+			}
+		}
 
 		h, err := s.Store.Histogram(ctx, storage.HistogramRequest{From: from, To: to, Buckets: 60})
 		if err != nil {

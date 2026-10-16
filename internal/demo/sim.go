@@ -10,6 +10,7 @@ import (
 
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/storage"
 )
 
 type route struct {
@@ -55,6 +56,7 @@ type line struct {
 	ts     time.Time
 	stream model.Stream
 	text   string
+	event  *storage.Event // set for container events instead of a log line
 }
 
 type sim struct {
@@ -66,6 +68,7 @@ type sim struct {
 	restarts int
 	pid      int
 	jobSeq   int
+	onEvent  func(storage.Event)
 }
 
 func newSim(opts Options, sources map[string]int64, rng *rand.Rand) *sim {
@@ -79,7 +82,11 @@ func (s *sim) takeRestarts() int {
 }
 
 func (s *sim) add(svc string, ts time.Time, stream model.Stream, text string) {
-	s.out = append(s.out, line{svc, ts, stream, text})
+	s.out = append(s.out, line{svc: svc, ts: ts, stream: stream, text: text})
+}
+
+func (s *sim) event(svc string, ts time.Time, kind, msg string, exitCode int, attrs map[string]string) {
+	s.out = append(s.out, line{svc: svc, ts: ts, event: &storage.Event{TS: ts, Kind: kind, Message: msg, ExitCode: exitCode, Attrs: attrs}})
 }
 
 // window generates lines for events starting in [t0, t0+dt) and emits, in time order, every
@@ -101,6 +108,14 @@ func (s *sim) window(t0 time.Time, dt time.Duration, emit func(ingest.RawLine) b
 	cut := sort.Search(len(s.out), func(i int) bool { return !s.out[i].ts.Before(end) })
 	s.pending = append(s.pending, s.out[cut:]...)
 	for _, l := range s.out[:cut] {
+		if l.event != nil {
+			if s.onEvent != nil {
+				ev := *l.event
+				ev.SourceID = s.sources[l.svc]
+				s.onEvent(ev)
+			}
+			continue
+		}
 		if !emit(ingest.RawLine{SourceID: s.sources[l.svc], TS: l.ts, Stream: l.stream, Line: l.text}) {
 			return false
 		}
@@ -161,6 +176,7 @@ func (s *sim) request(ts time.Time, phase Phase) {
 
 	dbFactor := 1.0
 	failP := 0.004
+
 	switch phase {
 	case PhaseLatency:
 		dbFactor = 8 + s.rng.Float64()*14
@@ -172,6 +188,9 @@ func (s *sim) request(ts time.Time, phase Phase) {
 		failP = 0.05
 	}
 	latency := r.baseMs * (0.6 + s.rng.ExpFloat64()*0.6)
+	if phase == PhaseLatency && s.rng.Float64() < 0.75 {
+		latency += 300 + s.rng.Float64()*1800 // requests queue behind lock waits
+	}
 	dbMs := 0.0
 	if r.dbQuery != "" {
 		dbMs = (0.4 + s.rng.ExpFloat64()*2.5) * dbFactor
@@ -358,6 +377,17 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
 			t.Format("2006-01-02T15:04:05.000Z07:00"), 240+s.rng.IntN(14)))
 	}
 
+	// A deploy of the api lands just before every incident: the "what changed?" clue.
+	start, lat, errs, _ := phaseBounds(s.opts.Period)
+	for _, t := range ticks(t0, dt, s.opts.Period, start-5*time.Second) {
+		version := fmt.Sprintf("2.4.%d", (t.UnixNano()/int64(s.opts.Period))%40)
+		s.event(SvcAPI, t, storage.EventDeploy, "api redeployed with koozle-demo/api:"+version, 0, map[string]string{"image": "koozle-demo/api:" + version})
+		s.add(SvcAPI, t.Add(800*time.Millisecond), model.StreamStdout, jsonLine(map[string]any{
+			"time": t.Add(800 * time.Millisecond).UTC().Format(time.RFC3339Nano), "level": "info", "logger": "main", "msg": "starting api", "version": version, "pool_max_open": 20,
+		}))
+	}
+	loopStart := start + lat + errs
+
 	switch phase {
 	case PhaseLatency:
 		for _, t := range ticks(t0, dt, 6*time.Second, 2*time.Second) {
@@ -378,12 +408,12 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, phase Phase) {
 				t.Format("2006-01-02T15:04:05.000Z07:00")))
 		}
 	case PhaseRestartLoop:
-		s.crashLoop(t0, dt)
+		s.crashLoop(t0, dt, loopStart)
 	}
 }
 
 // crashLoop emits a worker crash every 15s (panic + stack trace) followed by a restart banner.
-func (s *sim) crashLoop(t0 time.Time, dt time.Duration) {
+func (s *sim) crashLoop(t0 time.Time, dt time.Duration, loopStart time.Duration) {
 	for _, t := range ticks(t0, dt, 15*time.Second, 0) {
 		s.add(SvcWorker, t, model.StreamStdout, s.logrus("INFO", t, "starting worker", "version", "1.8.2", "commit", "9f3c2ab", "concurrency", 8))
 		t1 := t.Add(400 * time.Millisecond)
@@ -393,6 +423,23 @@ func (s *sim) crashLoop(t0 time.Time, dt time.Duration) {
 	}
 	for _, t := range ticks(t0, dt, 15*time.Second, 9*time.Second) {
 		s.restarts++
+		// The first crash of each loop is an OOM kill; the rest are panics.
+		if time.Duration(t.UnixNano()%int64(s.opts.Period))-loopStart < 15*time.Second {
+			for i, l := range []string{
+				"fatal error: runtime: out of memory",
+				"runtime stack:",
+				"runtime.throw({0x9a1b20, 0x16})",
+				"\t/usr/local/go/src/runtime/panic.go:1077 +0x5c",
+			} {
+				s.add(SvcWorker, t.Add(time.Duration(i)*time.Microsecond), model.StreamStderr, l)
+			}
+			s.event(SvcWorker, t.Add(time.Millisecond), storage.EventOOM, "worker killed: memory limit 512MiB exceeded", 137, nil)
+			s.event(SvcWorker, t.Add(2*time.Millisecond), storage.EventDie, "worker exited (137)", 137, nil)
+			s.event(SvcWorker, t.Add(3*time.Second), storage.EventRestart, "restarted by policy on-failure", 0, nil)
+			continue
+		}
+		s.event(SvcWorker, t.Add(time.Millisecond), storage.EventDie, "worker exited (2)", 2, nil)
+		s.event(SvcWorker, t.Add(3*time.Second), storage.EventRestart, "restarted by policy on-failure", 0, nil)
 		stack := []string{
 			"panic: runtime error: invalid memory address or nil pointer dereference",
 			"[signal SIGSEGV: segmentation violation code=0x1 addr=0x18 pc=0x8f2c1a]",

@@ -16,16 +16,20 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kidyoh/koozle/internal/alerts"
+	"github.com/kidyoh/koozle/internal/anomaly"
 	"github.com/kidyoh/koozle/internal/api"
 	"github.com/kidyoh/koozle/internal/config"
 	"github.com/kidyoh/koozle/internal/demo"
 	"github.com/kidyoh/koozle/internal/docker"
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/metrics"
+	"github.com/kidyoh/koozle/internal/model"
 	"github.com/kidyoh/koozle/internal/registry"
 	"github.com/kidyoh/koozle/internal/server"
 	"github.com/kidyoh/koozle/internal/storage"
 	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/koozle/internal/templates"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -140,12 +144,54 @@ func serve() error {
 	meter := ingest.NewMeter()
 	pipe := ingest.NewPipeline(ingest.Config{}, store, hub, meter, log)
 
+	// Intelligence: template mining, anomaly detection and alerting.
+	tmpl, err := templates.NewService(ctx, store, templates.Config{})
+	if err != nil {
+		return fmt.Errorf("load templates: %w", err)
+	}
+	lookupContainer := func(id int64) *model.Container {
+		if c := reg.Lookup(id); c != nil {
+			return c
+		}
+		if c, ok := store.Source(id); ok {
+			c.State = model.StateRemoved
+			return &c
+		}
+		return nil
+	}
+	engine := anomaly.New(anomaly.Config{}, store, anomaly.Lookups{
+		Container: lookupContainer,
+		Template: func(id int64) (anomaly.TemplateInfo, bool) {
+			t, ok := tmpl.Miner.Get(id)
+			return anomaly.TemplateInfo{Text: t.Text(), Level: t.Level}, ok
+		},
+	}, log)
+	engine.Restore(ctx)
+	pipe.SetHooks(ingest.Hooks{
+		Assign:  tmpl.Assign,
+		Observe: []func([]model.Entry){engine.Observe},
+		AfterWrite: func(ctx context.Context) {
+			if err := tmpl.Persist(ctx); err != nil {
+				log.Warn("templates: persist", "err", err)
+			}
+		},
+	})
+	publicURL := cfg.PublicURL
+	if publicURL == "" {
+		publicURL = "http://" + displayAddr(ln.Addr())
+	}
+	alertMgr := alerts.NewManager(store, nil, publicURL, log)
+	engine.Subscribe(func(n anomaly.Notification) { go alertMgr.OnAnomaly(n) })
+	go engine.Start(ctx)
+	go alertMgr.Start(ctx)
+
 	// The pipeline outlives producers so it can drain on shutdown.
 	pipeCtx, stopPipe := context.WithCancel(context.Background())
 	pipeDone := make(chan struct{})
 	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
 
-	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log}
+	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr}
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
@@ -155,12 +201,14 @@ func serve() error {
 			log.Warn("docker: client init failed; live discovery disabled", "err", err)
 		} else {
 			deps.DockerStatus = func() *docker.Status { s := w.Status(); return &s }
+			w.SetEventRecorder(engine)
 			watcherDone = make(chan struct{})
 			go func() { w.Run(ctx); close(watcherDone) }()
 		}
 	}
 
 	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)
+	dm.SetEventRecorder(engine)
 	deps.Demo = dm
 	if cfg.Demo.Enabled {
 		if err := dm.Start(ctx); err != nil {

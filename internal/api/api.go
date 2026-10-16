@@ -11,10 +11,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/kidyoh/koozle/internal/alerts"
+	"github.com/kidyoh/koozle/internal/anomaly"
 	"github.com/kidyoh/koozle/internal/docker"
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/registry"
 	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/koozle/internal/templates"
 )
 
 // DemoController starts and stops demo mode.
@@ -34,6 +37,10 @@ type Deps struct {
 	Demo         DemoController
 	DockerStatus func() *docker.Status // nil when Docker is disabled
 	Retention    storage.RetentionPolicy
+	Intel        IntelStore         // templates, events, anomalies, alerting data
+	Templates    *templates.Service // nil disables pattern endpoints
+	Engine       *anomaly.Engine    // nil disables anomaly endpoints
+	Alerts       *alerts.Manager    // nil disables alert delivery
 	Log          *slog.Logger
 	Now          func() time.Time
 }
@@ -45,6 +52,7 @@ const APIVersion = "1.0.0"
 type Server struct {
 	Deps
 	started time.Time
+	notify  *notifier
 }
 
 // New builds the API and registers every operation on mux.
@@ -55,7 +63,10 @@ func New(mux *http.ServeMux, deps Deps) huma.API {
 	if deps.Log == nil {
 		deps.Log = slog.Default()
 	}
-	s := &Server{Deps: deps, started: deps.Now()}
+	s := &Server{Deps: deps, started: deps.Now(), notify: newNotifier()}
+	if deps.Engine != nil {
+		deps.Engine.Subscribe(s.notify.publish)
+	}
 	api := humago.New(mux, Config())
 	s.register(api)
 	return api
@@ -86,4 +97,7 @@ func (s *Server) register(api huma.API) {
 	s.registerSearches(api)
 	s.registerOverview(api)
 	s.registerStreams(api)
+	s.registerPatterns(api)
+	s.registerAnomalies(api)
+	s.registerAlerts(api)
 }

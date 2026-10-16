@@ -45,6 +45,7 @@ type Watcher struct {
 	log   *slog.Logger
 
 	hostName string
+	events   EventRecorder
 
 	mu        sync.Mutex
 	connected bool
@@ -189,21 +190,63 @@ func (w *Watcher) isSelf(id string) bool {
 func (w *Watcher) handleEvent(ctx context.Context, m events.Message) {
 	id := m.Actor.ID
 	action := string(m.Action)
+	if w.ignored(m.Actor.Attributes) || w.isSelf(id) {
+		return
+	}
+	ts := time.Unix(0, m.TimeNano)
+	if m.TimeNano == 0 {
+		ts = time.Unix(m.Time, 0)
+	}
 	switch {
 	case strings.HasPrefix(action, "health_status"):
 		status := strings.TrimSpace(strings.TrimPrefix(action, "health_status:"))
 		w.updateState(id, func(c *model.Container) { c.Health = model.Health(status) })
+		w.record(ctx, id, ts, storage.EventHealth, "health: "+status, 0, map[string]string{"status": status})
 	case m.Action == events.ActionDestroy:
 		w.updateState(id, func(c *model.Container) { c.State = model.StateRemoved })
 		w.stopReader(id)
+		w.record(ctx, id, ts, storage.EventDestroy, "container removed", 0, nil)
 	case m.Action == events.ActionStart, m.Action == events.ActionDie, m.Action == events.ActionStop,
 		m.Action == events.ActionRestart, m.Action == events.ActionRename, m.Action == events.ActionPause,
 		m.Action == events.ActionUnPause, m.Action == events.ActionCreate, m.Action == events.ActionOOM:
-		if w.ignored(m.Actor.Attributes) || w.isSelf(id) {
-			return
-		}
 		w.sync(ctx, id)
+		exit, _ := strconv.Atoi(m.Actor.Attributes["exitCode"])
+		switch m.Action {
+		case events.ActionStart:
+			w.record(ctx, id, ts, storage.EventStart, "started", 0, map[string]string{"image": m.Actor.Attributes["image"]})
+		case events.ActionDie:
+			w.record(ctx, id, ts, storage.EventDie, fmt.Sprintf("exited with code %d", exit), exit, nil)
+		case events.ActionStop:
+			w.record(ctx, id, ts, storage.EventStop, "stopped", 0, nil)
+		case events.ActionRestart:
+			w.record(ctx, id, ts, storage.EventRestart, "restarted", 0, nil)
+		case events.ActionOOM:
+			w.record(ctx, id, ts, storage.EventOOM, "out of memory", 137, nil)
+		case events.ActionCreate:
+			w.record(ctx, id, ts, storage.EventCreate, "created from "+m.Actor.Attributes["image"], 0, map[string]string{"image": m.Actor.Attributes["image"]})
+		}
 	}
+}
+
+// EventRecorder receives container lifecycle events.
+type EventRecorder interface {
+	RecordEvent(ctx context.Context, ev storage.Event)
+}
+
+// SetEventRecorder sets where container events go; call before Run.
+func (w *Watcher) SetEventRecorder(r EventRecorder) { w.events = r }
+
+func (w *Watcher) record(ctx context.Context, dockerID string, ts time.Time, kind, msg string, exit int, attrs map[string]string) {
+	if w.events == nil {
+		return
+	}
+	w.mu.Lock()
+	src, ok := w.sources[dockerID]
+	w.mu.Unlock()
+	if !ok {
+		return
+	}
+	w.events.RecordEvent(ctx, storage.Event{TS: ts, SourceID: src, Kind: kind, Message: msg, ExitCode: exit, Attrs: attrs})
 }
 
 func (w *Watcher) updateState(dockerID string, fn func(*model.Container)) {

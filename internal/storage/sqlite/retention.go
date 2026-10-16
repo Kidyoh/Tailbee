@@ -28,6 +28,9 @@ func (s *Store) ApplyRetention(ctx context.Context, p storage.RetentionPolicy, n
 		if err := s.deleteRollups(ctx, "", nil, cutoff); err != nil {
 			return err
 		}
+		if err := s.pruneIntel(ctx, cutoff); err != nil {
+			return err
+		}
 	}
 
 	if p.MaxBytes > 0 {

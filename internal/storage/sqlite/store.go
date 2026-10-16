@@ -73,7 +73,7 @@ func Open(dir string, log *slog.Logger) (*Store, error) {
 		sources: map[int64]model.Container{},
 		byExt:   map[string]int64{},
 	}
-	if _, err := meta.Exec(metaSchema); err != nil {
+	if _, err := meta.Exec(metaSchema + intelSchema); err != nil {
 		meta.Close()
 		return nil, fmt.Errorf("meta schema: %w", err)
 	}
@@ -360,6 +360,9 @@ func (s *Store) Write(ctx context.Context, entries []model.Entry) error {
 		if _, err := hs.ExecContext(ctx, k.bucket, k.source, int(k.level), n); err != nil {
 			return err
 		}
+	}
+	if err := writeTemplateRollups(ctx, tx, entries); err != nil {
+		return err
 	}
 	cs, err := tx.PrepareContext(ctx, `INSERT INTO checkpoints(source_id, ts) VALUES(?,?)
 		ON CONFLICT(source_id) DO UPDATE SET ts = max(ts, excluded.ts)`)

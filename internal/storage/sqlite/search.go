@@ -139,6 +139,16 @@ func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
 				op = "NOT IN"
 			}
 			c.add(fmt.Sprintf("l.stream %s (%s)", op, placeholders(len(args))), args...)
+		case f.Key == query.KeyTemplate:
+			args := make([]any, len(f.Values))
+			for j, v := range f.Values {
+				args[j], _ = strconv.ParseInt(v, 10, 64)
+			}
+			op := "IN"
+			if f.Negate {
+				op = "NOT IN"
+			}
+			c.add(fmt.Sprintf("coalesce(l.template_id, 0) %s (%s)", op, placeholders(len(args))), args...)
 		case f.Key == query.KeyRequestID:
 			cond, args := valueCond("l.request_id", f)
 			c.addNegatable(cond, f.Negate, args...)

@@ -125,6 +125,8 @@ func (q *Query) Matcher(lookup func(int64) *model.Container) func(*model.Entry) 
 				ok = f.Values[0] == e.Stream.String() || (len(f.Values) > 1 && f.Values[1] == e.Stream.String())
 			case f.Key == KeyRequestID:
 				ok = CompareField(f, e.RequestID, e.RequestID != "")
+			case f.Key == KeyTemplate:
+				ok = e.TemplateID != 0 && CompareField(f, strconv.FormatInt(e.TemplateID, 10), true)
 			case f.Key == KeyField:
 				v, present := e.Fields[f.Field]
 				ok = CompareField(f, v, present)

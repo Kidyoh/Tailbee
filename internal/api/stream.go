@@ -38,6 +38,20 @@ type MetricsEvent struct {
 	ErrorRate float64            `json:"errorRate"`
 	Point     ingest.RatePoint   `json:"point" doc:"The last complete second"`
 	PerSource map[string]float64 `json:"perSource" doc:"Lines/sec by source ID, last 10s"`
+	// PerSourceErrors counts error+fatal lines per source in the last 10 seconds.
+	PerSourceErrors map[string]int64 `json:"perSourceErrors"`
+}
+
+// AnomalyEvent announces an anomaly opening, escalating or resolving.
+type AnomalyEvent struct {
+	Action  string  `json:"action" enum:"opened,updated,resolved"`
+	Anomaly Anomaly `json:"anomaly"`
+}
+
+// IncidentEvent announces an incident opening, escalating or resolving.
+type IncidentEvent struct {
+	Action   string   `json:"action" enum:"opened,updated,resolved"`
+	Incident Incident `json:"incident"`
 }
 
 // ContainersEvent is the full container list, sent on connect and on every change.
@@ -125,10 +139,14 @@ func (s *Server) registerStreams(api huma.API) {
 	}, map[string]any{
 		"metrics":    MetricsEvent{},
 		"containers": ContainersEvent{},
+		"anomaly":    AnomalyEvent{},
+		"incident":   IncidentEvent{},
 		"ping":       PingEvent{},
 	}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		changes, unsubscribe := s.Registry.Subscribe()
 		defer unsubscribe()
+		notes, unsubNotes := s.notify.subscribe()
+		defer unsubNotes()
 		if send.Data(ContainersEvent{Containers: s.containers()}) != nil {
 			return
 		}
@@ -141,6 +159,17 @@ func (s *Server) registerStreams(api huma.API) {
 				return
 			case <-changes:
 				pendingChange = true
+			case n := <-notes:
+				var err error
+				switch {
+				case n.Type == "anomaly" && n.Anomaly != nil:
+					err = send.Data(AnomalyEvent{Action: n.Action, Anomaly: s.anomalyView(*n.Anomaly)})
+				case n.Type == "incident" && n.Incident != nil && n.Incident.Title != "":
+					err = send.Data(IncidentEvent{Action: n.Action, Incident: s.incidentView(*n.Incident)})
+				}
+				if err != nil {
+					return
+				}
 			case t := <-tick.C:
 				if pendingChange {
 					pendingChange = false
@@ -149,7 +178,10 @@ func (s *Server) registerStreams(api huma.API) {
 					}
 				}
 				rate, errRate, per := s.Meter.Rates(10)
-				ev := MetricsEvent{TS: t, Rate: rate, ErrorRate: errRate, PerSource: make(map[string]float64, len(per))}
+				ev := MetricsEvent{TS: t, Rate: rate, ErrorRate: errRate, PerSource: make(map[string]float64, len(per)), PerSourceErrors: map[string]int64{}}
+				for id, n := range s.Meter.SourceErrors(10) {
+					ev.PerSourceErrors[strconv.FormatInt(id, 10)] = n
+				}
 				if pts := s.Meter.Series(1); len(pts) == 1 {
 					ev.Point = pts[0]
 				}

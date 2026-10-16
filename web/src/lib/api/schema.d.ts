@@ -4,6 +4,203 @@
  */
 
 export interface paths {
+    "/api/v1/alerts/channel-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Supported channel types and their settings */
+        get: operations["listChannelTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert channels (secrets masked) */
+        get: operations["listChannels"];
+        put?: never;
+        /** Create a channel */
+        post: operations["createChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a channel */
+        put: operations["updateChannel"];
+        post?: never;
+        /** Delete a channel */
+        delete: operations["deleteChannel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test notification */
+        post: operations["testChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert history, newest first (default last 7 days) */
+        get: operations["alertHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a query rule over history
+         * @description Defaults to the last 7 days; returns counts per window and when the rule would have fired.
+         */
+        post: operations["previewRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert rules */
+        get: operations["listRules"];
+        put?: never;
+        /** Create an alert rule */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update an alert rule */
+        put: operations["updateRule"];
+        post?: never;
+        /** Delete an alert rule */
+        delete: operations["deleteRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Anomalies overlapping a range (default last 24h) */
+        get: operations["listAnomalies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/anomalies/{id}/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an anomaly as expected
+         * @description Suppresses this condition (for a duration, or forever) and lets baselines adapt.
+         */
+        post: operations["markAnomalyExpected"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/anomalies/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an anomaly */
+        post: operations["resolveAnomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/containers": {
         parameters: {
             query?: never;
@@ -32,6 +229,74 @@ export interface paths {
         put?: never;
         /** Start or stop demo mode */
         post: operations["setDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Container lifecycle events (starts, exits, restarts, OOM kills, deploys) */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incidents overlapping a range (default last 24h) */
+        get: operations["listIncidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incident with its anomalies and the container events around it */
+        get: operations["getIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an incident and its open anomalies */
+        post: operations["resolveIncident"];
         delete?: never;
         options?: never;
         head?: never;
@@ -258,10 +523,229 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Log templates (patterns) with counts and trends over a range
+         * @description Defaults to the last hour. q may contain container/project/service/image/host filters.
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare template frequencies between two windows
+         * @description Rates are per minute so windows of different length compare fairly.
+         */
+        get: operations["compareTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One template with its trend */
+        get: operations["getTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AlertEvent: {
+            body: string;
+            deliveries: components["schemas"]["Delivery"][] | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            incidentId?: number;
+            /** Format: int64 */
+            ruleId: number;
+            severity: string;
+            status: string;
+            title: string;
+            /** Format: date-time */
+            ts: string;
+            /** Format: double */
+            value: number;
+        };
+        AlertRule: {
+            channelIds: number[] | null;
+            /** @enum {string} */
+            comparator: ">" | ">=" | "<" | "<=";
+            /** Format: int64 */
+            cooldownSec: number;
+            /** Format: date-time */
+            createdAt: string;
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "query" | "anomaly";
+            /** Format: date-time */
+            lastFired: string;
+            /** @description For anomaly rules: notify at or above this severity */
+            minSeverity: string;
+            name: string;
+            query: string;
+            quietEnd: string;
+            /** @description HH:MM, empty = no quiet hours */
+            quietStart: string;
+            /** @description IANA time zone for quiet hours (default UTC) */
+            quietTz: string;
+            /** @description Severity of alerts fired by a query rule */
+            severity: string;
+            /** Format: double */
+            threshold: number;
+            /** Format: int64 */
+            windowSec: number;
+        };
+        Anomaly: {
+            /** Format: double */
+            baseline: number;
+            containers: string[] | null;
+            description: string;
+            /** Format: date-time */
+            end: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            incidentId?: number;
+            /** @description Identity of the condition; the same key is one ongoing anomaly */
+            key: string;
+            kind: string;
+            /** Format: date-time */
+            lastSeen: string;
+            ongoing: boolean;
+            /** @description Log entry IDs as evidence */
+            samples: number[] | null;
+            severity: string;
+            sourceIds: number[] | null;
+            /** Format: date-time */
+            start: string;
+            status: string;
+            /** Format: int64 */
+            templateId?: number;
+            templateText?: string;
+            title: string;
+            /** Format: double */
+            value: number;
+        };
+        AnomalyEvent: {
+            /** @enum {string} */
+            action: "opened" | "updated" | "resolved";
+            anomaly: components["schemas"]["Anomaly"];
+        };
+        Channel: {
+            config: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            type: "slack" | "discord" | "telegram" | "email" | "webhook";
+        };
+        ChannelInput: {
+            config: {
+                [key: string]: string;
+            };
+            enabled: boolean;
+            name: string;
+            /** @enum {string} */
+            type: "slack" | "discord" | "telegram" | "email" | "webhook";
+        };
+        ChannelSpec: {
+            label: string;
+            optional: string[] | null;
+            required: string[] | null;
+            /** @description Keys whose values are masked in API responses */
+            secret: string[] | null;
+            type: string;
+        };
+        CompareItem: {
+            /** @enum {string} */
+            change: "appeared" | "disappeared" | "grew" | "shrank" | "steady";
+            container: string;
+            /**
+             * Format: int64
+             * @description Lines in the requested range
+             */
+            count: number;
+            /** Format: int64 */
+            countA: number;
+            /** Format: int64 */
+            countB: number;
+            example: string;
+            /** Format: date-time */
+            firstSeen: string;
+            /** Format: int64 */
+            id: number;
+            /** @description First seen inside the requested range */
+            isNew: boolean;
+            /** Format: date-time */
+            lastSeen: string;
+            /** @enum {string} */
+            level: "unknown" | "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+            /**
+             * Format: double
+             * @description Lines per minute in window A
+             */
+            rateA: number;
+            /**
+             * Format: double
+             * @description Lines per minute in window B
+             */
+            rateB: number;
+            /** Format: int64 */
+            sourceId: number;
+            text: string;
+            /**
+             * Format: int64
+             * @description Lines since first seen
+             */
+            total: number;
+            /** @description Counts per bucket over the range */
+            trend: number[] | null;
+        };
+        CompareOutputBody: {
+            items: components["schemas"]["CompareItem"][] | null;
+        };
         Container: {
             /** Format: date-time */
             createdAt?: string;
@@ -320,6 +804,12 @@ export interface components {
         CreateSavedSearchRequest: {
             name: string;
             query: string;
+        };
+        Delivery: {
+            /** Format: int64 */
+            channelId: number;
+            error?: string;
+            ok: boolean;
         };
         DemoOutputBody: {
             running: boolean;
@@ -389,6 +879,22 @@ export interface components {
              */
             type: string;
         };
+        Event: {
+            attrs?: {
+                [key: string]: string;
+            };
+            container: string;
+            /** Format: int64 */
+            exitCode?: number;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            message: string;
+            /** Format: int64 */
+            sourceId: number;
+            /** Format: date-time */
+            ts: string;
+        };
         FieldStat: {
             /** Format: int64 */
             count: number;
@@ -436,6 +942,46 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        Incident: {
+            /** Format: int64 */
+            anomalies: number;
+            containers: string[] | null;
+            /** Format: date-time */
+            end: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            lastSeen: string;
+            ongoing: boolean;
+            severity: string;
+            sourceIds: number[] | null;
+            /** Format: date-time */
+            start: string;
+            status: string;
+            summary: string;
+            title: string;
+        };
+        IncidentDetailOutputBody: {
+            anomalies: components["schemas"]["Anomaly"][] | null;
+            /** @description Container events from 15 minutes before the incident until it ended */
+            events: components["schemas"]["Event"][] | null;
+            /**
+             * Format: date-time
+             * @description Suggested chart range start
+             */
+            from: string;
+            incident: components["schemas"]["Incident"];
+            /**
+             * Format: date-time
+             * @description Suggested chart range end
+             */
+            to: string;
+        };
+        IncidentEvent: {
+            /** @enum {string} */
+            action: "opened" | "updated" | "resolved";
+            incident: components["schemas"]["Incident"];
+        };
         InfoOutputBody: {
             demo: boolean;
             /** @description Absent when Docker discovery is disabled */
@@ -451,11 +997,19 @@ export interface components {
             backfill: boolean;
             entries: components["schemas"]["Entry"][] | null;
         };
+        MarkAnomalyExpectedRequest: {
+            /** @description How long to suppress (e.g. 24h, 7d); empty = forever */
+            for?: string;
+            note?: string;
+        };
         MetricsEvent: {
             /** Format: double */
             errorRate: number;
             /** @description Lines/sec by source ID, last 10s */
             perSource: {
+                [key: string]: number;
+            };
+            perSourceErrors: {
                 [key: string]: number;
             };
             /** @description The last complete second */
@@ -477,7 +1031,7 @@ export interface components {
             errorRate: number;
             /**
              * Format: int64
-             * @description Active incidents (anomaly engine arrives in milestone 2)
+             * @description Open incidents right now
              */
             incidents: number;
             /** @description Per-second ingest for the last two minutes */
@@ -501,6 +1055,17 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        Preview: {
+            counts: number[] | null;
+            fires: string[] | null;
+            /** Format: date-time */
+            from: string;
+            sampled: boolean;
+            /** Format: int64 */
+            stepMs: number;
+            /** Format: double */
+            threshold: number;
+        };
         QueryErrorValue: {
             /** Format: int64 */
             end: number;
@@ -522,6 +1087,29 @@ export interface components {
             maxAgeHours: number;
             /** Format: int64 */
             maxBytes: number;
+        };
+        RuleInput: {
+            channelIds?: number[] | null;
+            /** @enum {string} */
+            comparator?: ">" | ">=" | "<" | "<=";
+            /** Format: int64 */
+            cooldownSec?: number;
+            enabled?: boolean;
+            /** @enum {string} */
+            kind: "query" | "anomaly";
+            /** @enum {string} */
+            minSeverity?: "low" | "medium" | "high" | "critical";
+            name: string;
+            query?: string;
+            quietEnd?: string;
+            quietStart?: string;
+            quietTz?: string;
+            /** @enum {string} */
+            severity?: "low" | "medium" | "high" | "critical";
+            /** Format: double */
+            threshold?: number;
+            /** Format: int64 */
+            windowSec?: number;
         };
         SavedSearch: {
             /** Format: date-time */
@@ -571,6 +1159,58 @@ export interface components {
             /** Format: int64 */
             readers: number;
         };
+        Template: {
+            container: string;
+            /**
+             * Format: int64
+             * @description Lines in the requested range
+             */
+            count: number;
+            example: string;
+            /** Format: date-time */
+            firstSeen: string;
+            /** Format: int64 */
+            id: number;
+            /** @description First seen inside the requested range */
+            isNew: boolean;
+            /** Format: date-time */
+            lastSeen: string;
+            /** @enum {string} */
+            level: "unknown" | "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+            /** Format: int64 */
+            sourceId: number;
+            text: string;
+            /**
+             * Format: int64
+             * @description Lines since first seen
+             */
+            total: number;
+            /** @description Counts per bucket over the range */
+            trend: number[] | null;
+        };
+        TemplateOutputBody: {
+            /** Format: date-time */
+            from: string;
+            /** Format: int64 */
+            stepMs: number;
+            template: components["schemas"]["Template"];
+        };
+        TemplatesOutputBody: {
+            /** Format: date-time */
+            from: string;
+            /** Format: int64 */
+            stepMs: number;
+            templates: components["schemas"]["Template"][] | null;
+            /**
+             * Format: int64
+             * @description Lines in range across all returned templates
+             */
+            total: number;
+        };
+        TestOutputBody: {
+            error?: string;
+            ok: boolean;
+        };
         ValidateOutputBody: {
             error?: components["schemas"]["QueryErrorValue"];
             message?: string;
@@ -585,6 +1225,489 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listChannelTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSpec"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    alertHistory: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                rule?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEvent"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewRule: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAnomalies: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Comma-separated: open,resolved,expected */
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anomaly"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    markAnomalyExpected: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkAnomalyExpectedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anomaly"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    resolveAnomaly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anomaly"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listContainers: {
         parameters: {
             query?: never;
@@ -634,6 +1757,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemoOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description Container filters, e.g. container:api */
+                q?: string;
+                from?: string;
+                to?: string;
+                /** @description Comma-separated kinds */
+                kind?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listIncidents: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    resolveIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"];
                 };
             };
             /** @description Error */
@@ -1025,12 +2281,34 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": ({
+                        data: components["schemas"]["AnomalyEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "anomaly";
+                        /** @description The event ID. */
+                        id?: number;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
                         data: components["schemas"]["ContainersEvent"];
                         /**
                          * @description The event name.
                          * @constant
                          */
                         event: "containers";
+                        /** @description The event ID. */
+                        id?: number;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["IncidentEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "incident";
                         /** @description The event ID. */
                         id?: number;
                         /** @description The retry time in milliseconds. */
@@ -1123,6 +2401,113 @@ export interface operations {
                         /** @description The retry time in milliseconds. */
                         retry?: number;
                     })[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: {
+                q?: string;
+                from?: string;
+                to?: string;
+                buckets?: number;
+                limit?: number;
+                minLevel?: "unknown" | "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    compareTemplates: {
+        parameters: {
+            query: {
+                q?: string;
+                aFrom: string;
+                aTo: string;
+                bFrom: string;
+                bTo: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTemplate: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                buckets?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOutputBody"];
                 };
             };
             /** @description Error */
