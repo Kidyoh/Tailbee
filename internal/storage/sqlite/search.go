@@ -143,8 +143,7 @@ func (s *Store) compile(q *query.Query, from, to time.Time) *compiled {
 			cond, args := valueCond("l.request_id", f)
 			c.addNegatable(cond, f.Negate, args...)
 		case f.Key == query.KeyField:
-			expr := fmt.Sprintf(`json_extract(l.fields, '$."%s"')`, strings.ReplaceAll(strings.ReplaceAll(f.Field, `'`, `''`), `"`, `\"`))
-			cond, args := valueCond(expr, f)
+			cond, args := valueCond(fieldExpr(f.Field), f)
 			c.addNegatable(cond, f.Negate, args...)
 			if !f.Negate {
 				if pre := fieldPrefilter(f); pre != "" {
@@ -204,6 +203,29 @@ func valueCond(expr string, f *query.Filter) (string, []any) {
 	return "(" + strings.Join(parts, " OR ") + ")", args
 }
 
+// fieldExpr is the SQL value of an extracted field. Non-JSON lines keep flattened fields in
+// the fields column; JSON lines are read from the message itself (nested keys as a path),
+// rendered the way the parser flattens them (booleans and null as words, numbers as text).
+func fieldExpr(field string) string {
+	sqlq := func(s string) string { return strings.ReplaceAll(s, `'`, `''`) }
+	jsq := func(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) }
+	flat := fmt.Sprintf(`json_extract(l.fields, '$."%s"')`, sqlq(jsq(field)))
+	fromMsg := func(path string) string {
+		p := sqlq(path)
+		return fmt.Sprintf(`CASE json_type(l.message, '%s') WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(json_extract(l.message, '%s') AS TEXT) END`, p, p)
+	}
+	segs := strings.Split(field, ".")
+	for i, s := range segs {
+		segs[i] = `"` + jsq(s) + `"`
+	}
+	msg := fromMsg("$." + strings.Join(segs, "."))
+	if len(segs) > 1 {
+		// a top-level key may itself contain dots
+		msg = fmt.Sprintf("coalesce(%s, %s)", msg, fromMsg(`$."`+jsq(field)+`"`))
+	}
+	return fmt.Sprintf("(CASE WHEN l.is_json THEN %s ELSE %s END)", msg, flat)
+}
+
 var plainValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]+$`)
 
 // fieldPrefilter returns an FTS5 expression every line matching an equality field filter
@@ -255,15 +277,22 @@ func hasWordChar(s string) bool {
 	return false
 }
 
-const selectCols = `l.id, l.ts, l.source_id, l.stream, l.level, l.message, l.fields, l.request_id`
+const selectCols = `l.id, l.ts, l.source_id, l.stream, l.level, l.message, l.fields, l.request_id, l.is_json, l.template_id`
 
 func scanEntry(rows interface{ Scan(...any) error }) (model.Entry, error) {
 	var e model.Entry
 	var ts int64
 	var stream, level int
 	var fields, rid sql.NullString
-	if err := rows.Scan(&e.ID, &ts, &e.SourceID, &stream, &level, &e.Message, &fields, &rid); err != nil {
+	var isJSON int
+	var tmpl sql.NullInt64
+	if err := rows.Scan(&e.ID, &ts, &e.SourceID, &stream, &level, &e.Message, &fields, &rid, &isJSON, &tmpl); err != nil {
 		return e, err
+	}
+	e.TemplateID = tmpl.Int64
+	if isJSON == 1 {
+		e.JSON = true
+		e.Fields = ingest.JSONFields(e.Message)
 	}
 	e.TS = time.Unix(0, ts).UTC()
 	e.Stream = model.Stream(stream)
@@ -580,8 +609,33 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 	if len(c.regex) > 0 {
 		return s.histogramScan(ctx, req.Query, rangeFrom, to, h, add, keyOf)
 	}
+
+	// Very large ranges are estimated from a deterministic 1-in-N sample of row IDs so that
+	// content histograms stay interactive; the UI labels them as approximate.
+	h.SampleRate = 1
+	if est := s.estimateRows(ctx, c, rangeFrom, to); est > histSampleThreshold {
+		h.SampleRate = int((est + histSampleTarget - 1) / histSampleTarget)
+	}
+	scale := int64(h.SampleRate)
+	var where string
+	var whereArgs []any
+	var fromSQL string
+	if c.match != "" {
+		// Drive from the full-text index so only matching rows are joined.
+		fromSQL = "logs_fts JOIN logs l ON l.id = logs_fts.rowid"
+		where, whereArgs = "logs_fts MATCH ? AND "+c.clause(), append([]any{c.match}, c.args...)
+		if scale > 1 {
+			where = fmt.Sprintf("logs_fts.rowid %% %d = 0 AND ", scale) + where
+		}
+	} else {
+		fromSQL = "logs l"
+		where, whereArgs = c.clause(), c.args
+		if scale > 1 {
+			where = fmt.Sprintf("l.id %% %d = 0 AND ", scale) + where
+		}
+	}
+
 	// Day shards are independent databases, so scan them in parallel.
-	where, whereArgs := c.fullClause()
 	var (
 		mu       sync.Mutex
 		wg       sync.WaitGroup
@@ -594,7 +648,7 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 		go func(sh *shard) {
 			defer func() { <-sem; wg.Done() }()
 			args := append([]any{from.UnixNano(), int64(step)}, whereArgs...)
-			rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM logs l WHERE `+where+` GROUP BY 1, 2, 3`, args...)
+			rows, err := sh.db.QueryContext(ctx, `SELECT (l.ts - ?) / ?, l.level, l.source_id, count(*) FROM `+fromSQL+` WHERE `+where+` GROUP BY 1, 2, 3`, args...)
 			if err == nil {
 				defer rows.Close()
 				for rows.Next() {
@@ -604,7 +658,7 @@ func (s *Store) Histogram(ctx context.Context, req storage.HistogramRequest) (*s
 						break
 					}
 					mu.Lock()
-					add(int(b), keyOf(level, src), cnt)
+					add(int(b), keyOf(level, src), cnt*scale)
 					mu.Unlock()
 				}
 				if err == nil {
@@ -646,7 +700,36 @@ func (s *Store) histogramScan(ctx context.Context, q *query.Query, from, to time
 		}
 		cursor = res.Next
 	}
+	h.Partial = scanned >= defaultMaxScan
 	return h, nil
+}
+
+var (
+	histSampleThreshold int64 = 1_500_000 // rows in range above which content histograms sample
+	histSampleTarget    int64 = 400_000   // approximate rows examined when sampling
+)
+
+// estimateRows uses rollups to estimate how many rows in [from, to) pass the metadata filters.
+func (s *Store) estimateRows(ctx context.Context, c *compiled, from, to time.Time) int64 {
+	var meta []string
+	var args []any
+	argi := 0
+	for _, w := range c.where {
+		n := strings.Count(w, "?")
+		if strings.HasPrefix(w, "l.level ") || strings.HasPrefix(w, "l.source_id ") {
+			meta = append(meta, strings.TrimPrefix(w, "l."))
+			args = append(args, c.args[argi:argi+n]...)
+		}
+		argi += n
+	}
+	cond := "1"
+	if len(meta) > 0 {
+		cond = strings.Join(meta, " AND ")
+	}
+	var est int64
+	q := `SELECT coalesce(sum(count), 0) FROM rollups_hourly WHERE bucket >= ? AND bucket < ? AND ` + cond
+	_ = s.meta.QueryRowContext(ctx, q, append([]any{from.Truncate(time.Hour).Unix(), to.Unix()}, args...)...).Scan(&est)
+	return est
 }
 
 // Fields samples matching entries and summarises their extracted fields.

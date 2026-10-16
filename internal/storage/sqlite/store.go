@@ -154,11 +154,18 @@ CREATE TABLE IF NOT EXISTS logs (
   level INTEGER NOT NULL,
   message TEXT NOT NULL,
   fields TEXT,
-  request_id TEXT
+  request_id TEXT,
+  is_json INTEGER NOT NULL DEFAULT 0,
+  template_id INTEGER
 );
+`
+
+// shardIndexes run after migrations so they can reference columns added later.
+const shardIndexes = `
 CREATE INDEX IF NOT EXISTS logs_ts ON logs(ts);
 CREATE INDEX IF NOT EXISTS logs_source_ts ON logs(source_id, ts);
 CREATE INDEX IF NOT EXISTS logs_request_id ON logs(request_id) WHERE request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS logs_template_ts ON logs(template_id, ts) WHERE template_id IS NOT NULL;
 CREATE VIRTUAL TABLE IF NOT EXISTS logs_fts USING fts5(
   body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
 );
@@ -206,6 +213,14 @@ func (s *Store) openShard(day time.Time) (*shard, error) {
 		db.Close()
 		return nil, fmt.Errorf("shard schema %s: %w", path, err)
 	}
+	if err := migrateShard(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate %s: %w", path, err)
+	}
+	if _, err := db.Exec(shardIndexes); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("shard indexes %s: %w", path, err)
+	}
 	sh := &shard{day: day, path: path, db: db}
 	var minID, maxID sql.NullInt64
 	if err := db.QueryRow(`SELECT min(id), max(id) FROM logs`).Scan(&minID, &maxID); err != nil {
@@ -216,6 +231,35 @@ func (s *Store) openShard(day time.Time) (*shard, error) {
 	sh.maxID.Store(maxID.Int64)
 	s.shards[day.Unix()] = sh
 	return sh, nil
+}
+
+// migrateShard adds columns introduced after a shard file was created.
+func migrateShard(db *sql.DB) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('logs')`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return err
+		}
+		have[n] = true
+	}
+	rows.Close()
+	for _, col := range []struct{ name, def string }{
+		{"is_json", "INTEGER NOT NULL DEFAULT 0"},
+		{"template_id", "INTEGER"},
+	} {
+		if !have[col.name] {
+			if _, err := db.Exec("ALTER TABLE logs ADD COLUMN " + col.name + " " + col.def); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) shardFor(day time.Time) (*shard, error) {
@@ -336,7 +380,7 @@ func writeShard(ctx context.Context, sh *shard, batch []*model.Entry) error {
 		return err
 	}
 	defer tx.Rollback()
-	ls, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO logs(id, ts, source_id, stream, level, message, fields, request_id) VALUES(?,?,?,?,?,?,?,?)`)
+	ls, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO logs(id, ts, source_id, stream, level, message, fields, request_id, is_json, template_id) VALUES(?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -346,14 +390,20 @@ func writeShard(ctx context.Context, sh *shard, batch []*model.Entry) error {
 	}
 	minID, maxID := sh.minID.Load(), sh.maxID.Load()
 	for _, e := range batch {
-		var fields, rid any
-		if f := e.FieldsJSON(); f != "" {
+		var fields, rid, tmpl any
+		isJSON := 0
+		if e.JSON {
+			isJSON = 1 // fields are read back from the message itself
+		} else if f := e.FieldsJSON(); f != "" {
 			fields = f
 		}
 		if e.RequestID != "" {
 			rid = e.RequestID
 		}
-		res, err := ls.ExecContext(ctx, e.ID, e.TS.UnixNano(), e.SourceID, int(e.Stream), int(e.Level), e.Message, fields, rid)
+		if e.TemplateID != 0 {
+			tmpl = e.TemplateID
+		}
+		res, err := ls.ExecContext(ctx, e.ID, e.TS.UnixNano(), e.SourceID, int(e.Stream), int(e.Level), e.Message, fields, rid, isJSON, tmpl)
 		if err != nil {
 			return err
 		}

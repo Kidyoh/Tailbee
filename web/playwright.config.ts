@@ -3,7 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 // E2E tests run against the real Go binary (with the UI embedded): one instance in demo
 // mode, one empty instance for first-run flows. Build first: `make build`.
 const bin = process.env.KOOZLE_BIN ?? "../bin/koozle";
-const chromium = process.env.PLAYWRIGHT_CHROMIUM ?? (process.env.PLAYWRIGHT_BROWSERS_PATH ? "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" : undefined);
+// In CI, `npx playwright install chromium` provides the browser; locally an existing
+// Chromium can be used via PLAYWRIGHT_CHROMIUM.
+const chromium = process.env.PLAYWRIGHT_CHROMIUM ?? (process.env.CI ? undefined : process.env.PLAYWRIGHT_BROWSERS_PATH ? "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" : undefined);
 
 export default defineConfig({
   testDir: "e2e",

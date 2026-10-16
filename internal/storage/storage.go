@@ -62,8 +62,13 @@ type Histogram struct {
 	Step   time.Duration
 	Counts map[string][]int64 // series key -> counts, len == number of buckets
 	Total  []int64
-	// Exact is false when served from minute rollups with coarser alignment.
+	// FromRollups is set when counts came from minute/hour rollups.
 	FromRollups bool
+	// SampleRate > 1 means counts were estimated from every Nth matching line (and scaled),
+	// used for content queries over very large ranges.
+	SampleRate int
+	// Partial means only the newest part of the range was scanned (regex scan cap).
+	Partial bool
 }
 
 // FieldValue is a value and how many sampled entries had it.

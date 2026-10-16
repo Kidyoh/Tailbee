@@ -449,6 +449,15 @@
           "fromRollups": {
             "type": "boolean"
           },
+          "partial": {
+            "description": "Only the newest part of the range was scanned (regex)",
+            "type": "boolean"
+          },
+          "sampleRate": {
+            "description": "\u003e1 when counts are estimated from a 1-in-N sample",
+            "format": "int64",
+            "type": "integer"
+          },
           "series": {
             "items": {
               "$ref": "#/components/schemas/HistogramSeries"
@@ -484,6 +493,8 @@
           "series",
           "total",
           "fromRollups",
+          "sampleRate",
+          "partial",
           "tookMs"
         ],
         "type": "object"

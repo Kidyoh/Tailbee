@@ -414,6 +414,13 @@ export interface components {
             /** Format: date-time */
             from: string;
             fromRollups: boolean;
+            /** @description Only the newest part of the range was scanned (regex) */
+            partial: boolean;
+            /**
+             * Format: int64
+             * @description >1 when counts are estimated from a 1-in-N sample
+             */
+            sampleRate: number;
             series: components["schemas"]["HistogramSeries"][] | null;
             /** Format: int64 */
             stepMs: number;

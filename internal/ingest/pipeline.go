@@ -214,6 +214,7 @@ func (p *Pipeline) parse(l RawLine) model.Entry {
 	e := model.Entry{
 		TS: l.TS, SourceID: l.SourceID, Stream: l.Stream, Level: parsed.Level,
 		Message: l.Line, Plain: parsed.Plain, Fields: parsed.Fields, RequestID: parsed.RequestID,
+		JSON: parsed.JSON,
 	}
 	if e.Stream == 0 {
 		e.Stream = model.StreamStdout

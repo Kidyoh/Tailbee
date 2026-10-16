@@ -23,6 +23,8 @@ type Parsed struct {
 	Level     model.Level
 	Fields    map[string]string
 	RequestID string
+	// JSON reports that the raw line is a JSON object (Fields came from it).
+	JSON bool
 }
 
 // Parse extracts structure from a raw log line: ANSI-stripped text, JSON or logfmt fields,
@@ -33,6 +35,7 @@ func Parse(raw string) Parsed {
 
 	if len(trimmed) > 1 && trimmed[0] == '{' && trimmed[len(trimmed)-1] == '}' {
 		p.Fields = parseJSONFields(trimmed)
+		p.JSON = p.Fields != nil && len(p.Plain) == len(raw) // no ANSI escapes in the raw line
 	} else if strings.Contains(trimmed, "=") {
 		if f := parseLogfmt(trimmed); len(f) >= 2 {
 			p.Fields = f
@@ -54,6 +57,10 @@ func Parse(raw string) Parsed {
 	}
 	return p
 }
+
+// JSONFields flattens a JSON object line into dotted keys, as Parse does. Returns nil if s is
+// not a JSON object.
+func JSONFields(s string) map[string]string { return parseJSONFields(strings.TrimSpace(s)) }
 
 func parseJSONFields(s string) map[string]string {
 	dec := json.NewDecoder(strings.NewReader(s))

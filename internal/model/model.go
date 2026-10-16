@@ -100,9 +100,14 @@ type Entry struct {
 	Message   string            `json:"message"` // raw line, ANSI escapes preserved
 	Fields    map[string]string `json:"fields,omitempty"`
 	RequestID string            `json:"requestId,omitempty"`
+	// TemplateID is the mined log template (pattern) this line belongs to; 0 if none.
+	TemplateID int64 `json:"templateId,omitempty"`
 
 	// Plain is the ANSI-stripped message used for indexing and matching. Not serialized.
 	Plain string `json:"-"`
+	// JSON is set when Message itself is a JSON object; Fields are then derived from it and
+	// not stored separately.
+	JSON bool `json:"-"`
 }
 
 // FieldsJSON encodes Fields as a JSON object for storage; returns "" when there are none.

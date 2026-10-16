@@ -67,6 +67,8 @@ type HistogramOutput struct {
 		Series      []HistogramSeries `json:"series"`
 		Total       []int64           `json:"total"`
 		FromRollups bool              `json:"fromRollups"`
+		SampleRate  int               `json:"sampleRate" doc:">1 when counts are estimated from a 1-in-N sample"`
+		Partial     bool              `json:"partial" doc:"Only the newest part of the range was scanned (regex)"`
 		TookMs      float64           `json:"tookMs"`
 	}
 }
@@ -152,6 +154,8 @@ func (s *Server) registerLogs(api huma.API) {
 		out.Body.Buckets = len(h.Total)
 		out.Body.Total = h.Total
 		out.Body.FromRollups = h.FromRollups
+		out.Body.SampleRate = max(1, h.SampleRate)
+		out.Body.Partial = h.Partial
 		out.Body.Series = s.histogramSeries(h, storage.GroupBy(in.GroupBy))
 		out.Body.TookMs = ms(time.Since(start))
 		return out, nil

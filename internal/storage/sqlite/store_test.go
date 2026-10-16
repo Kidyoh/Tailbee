@@ -47,7 +47,7 @@ func (f *fixture) write(src int64, ts time.Time, raw string) int64 {
 	p := ingest.Parse(raw)
 	e := model.Entry{
 		ID: f.s.AllocIDs(1), TS: ts, SourceID: src, Stream: model.StreamStdout,
-		Level: p.Level, Message: raw, Plain: p.Plain, Fields: p.Fields, RequestID: p.RequestID,
+		Level: p.Level, Message: raw, Plain: p.Plain, Fields: p.Fields, RequestID: p.RequestID, JSON: p.JSON,
 	}
 	if err := f.s.Write(context.Background(), []model.Entry{e}); err != nil {
 		f.t.Fatal(err)
@@ -132,6 +132,27 @@ func TestSearch(t *testing.T) {
 	}
 	if all.Entries[2].Fields["status"] != "502" {
 		t.Errorf("fields = %v", all.Entries[2].Fields)
+	}
+}
+
+// JSON lines don't store a fields copy; filters and reads use the message itself.
+func TestJSONFieldsFromMessage(t *testing.T) {
+	f := newFixture(t)
+	f.write(f.api, base, `{"level":"info","msg":"ok","ctx":{"user":{"id":42}},"ok":true,"lat":12.5,"tags":["a"],"a.b":"dotted"}`)
+	f.write(f.api, base.Add(time.Second), `{"level":"warn","msg":"slow","ctx":{"user":{"id":7}},"ok":false,"lat":900}`)
+	f.write(f.other, base.Add(2*time.Second), `level=info msg=plain ok=true lat=3`)
+	cases := map[string]int{
+		`ctx.user.id:42`: 1, `ok:true`: 2, `ok:false`: 1, `lat:>100`: 1, `lat:<20`: 2,
+		`lat:12.5`: 1, `a.b:dotted`: 1, `-ok:true`: 1, `msg:slow`: 1, `missing:x`: 0,
+	}
+	for q, want := range cases {
+		if got := f.search(q, time.Time{}, time.Time{}); len(got.Entries) != want {
+			t.Errorf("search(%q) = %d entries %q, want %d", q, len(got.Entries), messages(got), want)
+		}
+	}
+	all := f.search("container:api", time.Time{}, time.Time{})
+	if all.Entries[1].Fields["ctx.user.id"] != "42" || !all.Entries[1].JSON {
+		t.Fatalf("fields not derived from message: %+v", all.Entries[1])
 	}
 }
 
@@ -303,6 +324,49 @@ func TestHistogramRespectsRangeStart(t *testing.T) {
 			if sum != 45 {
 				t.Errorf("q=%q buckets=%d: sum = %d, want 45", q, buckets, sum)
 			}
+		}
+	}
+}
+
+func TestHistogramSampling(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	var batch []model.Entry
+	for i := 0; i < 4000; i++ {
+		raw := "INFO request ok"
+		if i%4 == 0 {
+			raw = "ERROR request failed"
+		}
+		p := ingest.Parse(raw)
+		batch = append(batch, model.Entry{ID: f.s.AllocIDs(1), TS: base.Add(time.Duration(i) * time.Second), SourceID: f.api, Level: p.Level, Message: raw, Plain: p.Plain})
+	}
+	if err := f.s.Write(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	oldT, oldS := histSampleThreshold, histSampleTarget
+	histSampleThreshold, histSampleTarget = 1000, 400
+	defer func() { histSampleThreshold, histSampleTarget = oldT, oldS }()
+
+	for _, q := range []string{"request", "level:error request"} {
+		pq, _ := query.Parse(q, base)
+		h, err := f.s.Histogram(ctx, storage.HistogramRequest{Query: pq, From: base.Add(-time.Hour), To: base.Add(2 * time.Hour), Buckets: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sum int64
+		for _, v := range h.Total {
+			sum += v
+		}
+		want := int64(4000)
+		if q != "request" {
+			want = 1000
+		}
+		// The estimate honours metadata filters: level:error leaves 1000 rows, under the threshold.
+		if wantSampled := q == "request"; (h.SampleRate > 1) != wantSampled {
+			t.Fatalf("%q: sample rate %d, sampled want %v", q, h.SampleRate, wantSampled)
+		}
+		if diff := float64(sum-want) / float64(want); diff > 0.15 || diff < -0.15 {
+			t.Errorf("%q: sampled estimate %d, want ~%d (rate %d)", q, sum, want, h.SampleRate)
 		}
 	}
 }
