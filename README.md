@@ -256,6 +256,10 @@ go run ./scripts/loadtest -history 168h -lines 5000000   # 7-day search benchmar
 make openapi                 # after changing API handlers
 ```
 
+The website (Next.js, deployed on Vercel) lives in [`frontend/`](frontend/README.md);
+brand assets are in [`brand/`](brand/README.md); release binaries are published to
+Cloudflare R2 by the release workflow.
+
 Repository layout: `cmd/hub` (the binary), `cmd/agent` (milestone 4), `internal/{ingest,
 templates,anomaly,alerts,storage,docker,demo,api,server,web,config,registry,metrics,model}`, `web/src/{app,components,
 features,lib}`, `deploy/`, `scripts/loadtest`, `docs/`.
