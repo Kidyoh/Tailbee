@@ -51,14 +51,26 @@ func runStack(t *testing.T, seed uint64) (map[string]int, map[string]int) {
 	if err := d.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// wait for the backfill to be processed
-	deadline := time.Now().Add(60 * time.Second)
+	// Wait until the whole hour of history has been submitted, then until the pipeline has
+	// written it: the line count must hold still for several polls in a row, since a single
+	// large batch can take seconds to land on a slow (or -race) runner.
+	select {
+	case <-d.HistoryDone():
+	case <-time.After(3 * time.Minute):
+		t.Fatal("demo history was not submitted in time")
+	}
+	deadline := time.Now().Add(2 * time.Minute)
 	var prev int64 = -1
-	for time.Now().Before(deadline) {
-		time.Sleep(2 * time.Second)
+	for stable := 0; stable < 3; {
+		if time.Now().After(deadline) {
+			t.Fatal("pipeline did not settle")
+		}
+		time.Sleep(time.Second)
 		st, _ := store.Stats(ctx)
 		if st.Lines == prev && st.Lines > 0 {
-			break
+			stable++
+		} else {
+			stable = 0
 		}
 		prev = st.Lines
 	}

@@ -151,6 +151,7 @@ type Demo struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
 	done    chan struct{}
+	history chan struct{} // closed once the backfilled history has been submitted
 	sources map[string]int64
 }
 
@@ -204,9 +205,18 @@ func (d *Demo) Start(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	d.cancel = cancel
 	d.done = make(chan struct{})
-	go d.run(runCtx, now)
+	d.history = make(chan struct{})
+	go d.run(runCtx, now, d.history)
 	d.log.Info("demo: started", "backfill", d.opts.Backfill, "period", d.opts.Period)
 	return nil
+}
+
+// HistoryDone is closed once the backfilled history of the current run has been handed to
+// the pipeline (or the run stopped first). It is nil before Start.
+func (d *Demo) HistoryDone() <-chan struct{} {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.history
 }
 
 // Stop halts generation and marks demo containers as exited.
@@ -229,8 +239,16 @@ func (d *Demo) Stop() {
 	d.log.Info("demo: stopped")
 }
 
-func (d *Demo) run(ctx context.Context, start time.Time) {
+func (d *Demo) run(ctx context.Context, start time.Time, history chan struct{}) {
 	defer close(d.done)
+	historyDone := false
+	finishHistory := func() {
+		if !historyDone {
+			historyDone = true
+			close(history)
+		}
+	}
+	defer finishHistory()
 	sim := newSim(d.opts, d.sources, rand.New(rand.NewPCG(d.opts.Seed, 42)))
 	sim.onEvent = func(ev storage.Event) {
 		if d.events != nil {
@@ -255,6 +273,7 @@ func (d *Demo) run(ctx context.Context, start time.Time) {
 		}
 		sim.takeRestarts() // restarts during history are not live state changes
 	}
+	finishHistory()
 
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
