@@ -51,14 +51,16 @@ func runStack(t *testing.T, seed uint64) (map[string]int, map[string]int) {
 	if err := d.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Wait until the whole hour of history has been submitted, then until the pipeline has
-	// written it: the line count must hold still for several polls in a row, since a single
-	// large batch can take seconds to land on a slow (or -race) runner.
+	// Wait until the whole hour of history has been submitted and stop generating live
+	// lines, then wait until the pipeline has written it all: the line count must hold
+	// still for several polls in a row, since one large batch can take seconds to land on
+	// a slow (or -race) runner.
 	select {
 	case <-d.HistoryDone():
 	case <-time.After(3 * time.Minute):
 		t.Fatal("demo history was not submitted in time")
 	}
+	d.Stop()
 	deadline := time.Now().Add(2 * time.Minute)
 	var prev int64 = -1
 	for stable := 0; stable < 3; {
@@ -75,7 +77,6 @@ func runStack(t *testing.T, seed uint64) (map[string]int, map[string]int) {
 		prev = st.Lines
 	}
 	time.Sleep(3 * time.Second)
-	d.Stop()
 	stopPipe()
 	<-done
 	list, _ := store.Anomalies(ctx, storage.AnomalyQuery{Limit: 10000})
