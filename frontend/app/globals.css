@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/600.css";
+@import "@fontsource/dm-sans/700.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+/*
+ * Bright and friendly: a white page, pixel-art sky scenes in rounded cards, deep indigo
+ * type, yellow pill buttons and pastel cards. Coral (the logo's anomaly dot) marks
+ * anything that went wrong; violet is the brand.
+ */
+@theme {
+  --color-page: #ffffff;
+  --color-ink: #191536;
+  --color-ink-2: #3f3a5c;
+  --color-muted: #625e7c;
+  --color-line: #e7e5ef;
+  --color-soft: #f6f5fa;
+  --color-yellow: #ffd43b;
+  --color-yellow-2: #ffe36e;
+  --color-yellow-soft: #fff5cc;
+  --color-mint: #e5f5e9;
+  --color-mint-ink: #2b7340;
+  --color-lilac: #eeeaff;
+  --color-violet: #5b3df5;
+  --color-violet-ink: #4a2fd6;
+  --color-sky: #e4f0ff;
+  --color-sky-ink: #1d5fcf;
+  --color-peach: #ffebe3;
+  --color-coral: #ff6b4a;
+  --color-coral-ink: #c13d1d;
+
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --animate-drift: drift 140s linear infinite;
+  --animate-bob: bob 3.2s ease-in-out infinite;
+  --animate-flutter: flutter 5s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-out infinite;
+  --animate-in: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(6%, -10%);
+  }
+  50% {
+    transform: translate(12%, 4%);
+  }
+  75% {
+    transform: translate(4%, 12%);
+  }
+}
+@keyframes flutter {
+  0%,
+  100% {
+    transform: translate(0, 0) scaleX(1);
+  }
+  20% {
+    transform: translate(30%, -40%) scaleX(0.55);
+  }
+  40% {
+    transform: translate(60%, -10%) scaleX(1);
+  }
+  60% {
+    transform: translate(30%, 30%) scaleX(0.55);
+  }
+}
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 107 74 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgb(255 107 74 / 0);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-yellow);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+}
+
+.font-mono,
+code,
+pre {
+  font-variant-ligatures: none;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+/* Section headings: big, tight and two lines. */
+.title {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

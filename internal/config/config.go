@@ -1,0 +1,239 @@
+// Package config loads settings from defaults, an optional YAML file and environment
+// variables (highest precedence). Every setting has a working default.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/kidyoh/koozle/internal/storage/query"
+)
+
+// Duration accepts Go durations plus d/w units ("7d").
+type Duration time.Duration
+
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	v, err := query.ParseDuration(n.Value)
+	if err != nil {
+		return err
+	}
+	*d = Duration(v)
+	return nil
+}
+
+func (d Duration) MarshalYAML() (any, error) { return time.Duration(d).String(), nil }
+
+// Bytes accepts sizes like "512MB", "5GB" or a plain byte count.
+type Bytes int64
+
+func (b *Bytes) UnmarshalYAML(n *yaml.Node) error {
+	v, err := ParseBytes(n.Value)
+	if err != nil {
+		return err
+	}
+	*b = Bytes(v)
+	return nil
+}
+
+// ParseBytes parses a human size. Units are powers of 1024; "0" disables the limit.
+func ParseBytes(s string) (int64, error) {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	mult := int64(1)
+	for _, u := range []struct {
+		suffix string
+		mult   int64
+	}{{"TB", 1 << 40}, {"GB", 1 << 30}, {"MB", 1 << 20}, {"KB", 1 << 10}, {"T", 1 << 40}, {"G", 1 << 30}, {"M", 1 << 20}, {"K", 1 << 10}, {"B", 1}} {
+		if strings.HasSuffix(s, u.suffix) {
+			s, mult = strings.TrimSpace(strings.TrimSuffix(s, u.suffix)), u.mult
+			break
+		}
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f < 0 {
+		return 0, fmt.Errorf("invalid size %q", s)
+	}
+	return int64(f * float64(mult)), nil
+}
+
+type RetentionRule struct {
+	Container string   `yaml:"container"`
+	Label     string   `yaml:"label"`
+	MaxAge    Duration `yaml:"max_age"`
+}
+
+type Retention struct {
+	MaxAge  Duration        `yaml:"max_age"`
+	MaxSize Bytes           `yaml:"max_size"`
+	Rules   []RetentionRule `yaml:"rules"`
+}
+
+type Docker struct {
+	Enabled     bool   `yaml:"enabled"`
+	Host        string `yaml:"host"`
+	Backfill    int    `yaml:"backfill"`
+	IgnoreLabel string `yaml:"ignore_label"`
+}
+
+type Demo struct {
+	Enabled  bool     `yaml:"enabled"`
+	Period   Duration `yaml:"period"`
+	Backfill Duration `yaml:"backfill"`
+}
+
+type AuthProxy struct {
+	Header      string   `yaml:"header"`
+	DefaultRole string   `yaml:"default_role"`
+	Admins      []string `yaml:"admins"`
+}
+
+type Auth struct {
+	Mode          string   `yaml:"mode"` // local | proxy | none
+	SessionTTL    Duration `yaml:"session_ttl"`
+	AdminUser     string   `yaml:"admin_user"`
+	AdminPassword string   `yaml:"admin_password"`
+	SetupCode     string   `yaml:"setup_code"`
+	MetricsPublic bool     `yaml:"metrics_public"`
+	SecureCookie  bool     `yaml:"secure_cookie"`
+	// TrustedProxies may set X-Forwarded-For/-Proto (and the user header in proxy mode).
+	TrustedProxies []string  `yaml:"trusted_proxies"`
+	Proxy          AuthProxy `yaml:"proxy"`
+}
+
+type Config struct {
+	Addr      string    `yaml:"addr"`
+	PublicURL string    `yaml:"public_url"` // used for links in alerts
+	DataDir   string    `yaml:"data_dir"`
+	LogLevel  string    `yaml:"log_level"`
+	LogFormat string    `yaml:"log_format"`
+	Docker    Docker    `yaml:"docker"`
+	Demo      Demo      `yaml:"demo"`
+	Retention Retention `yaml:"retention"`
+	Auth      Auth      `yaml:"auth"`
+	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
+	// generated in the data directory.
+	SecretKey string `yaml:"secret_key"`
+}
+
+// Default returns the zero-config settings.
+func Default() Config {
+	return Config{
+		Addr:      ":7070",
+		DataDir:   "./data",
+		LogLevel:  "info",
+		LogFormat: "text",
+		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "koozle.ignore"},
+		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
+		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
+		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
+	}
+}
+
+// Load builds the configuration. The YAML file is read from KOOZLE_CONFIG, or ./config.yaml
+// if present.
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Default()
+	path := getenv("KOOZLE_CONFIG")
+	explicit := path != ""
+	if !explicit {
+		path = "config.yaml"
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		if err := yaml.Unmarshal(b, &cfg); err != nil {
+			return cfg, fmt.Errorf("%s: %w", path, err)
+		}
+	} else if explicit {
+		return cfg, fmt.Errorf("read config: %w", err)
+	}
+	return cfg, applyEnv(&cfg, getenv)
+}
+
+func applyEnv(cfg *Config, getenv func(string) string) error {
+	var errs []string
+	str := func(key string, dst *string) {
+		if v := getenv(key); v != "" {
+			*dst = v
+		}
+	}
+	boolean := func(key string, dst *bool) {
+		if v := getenv(key); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", key, err))
+				return
+			}
+			*dst = b
+		}
+	}
+	dur := func(key string, dst *Duration) {
+		if v := getenv(key); v != "" {
+			d, err := query.ParseDuration(v)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", key, err))
+				return
+			}
+			*dst = Duration(d)
+		}
+	}
+	str("KOOZLE_ADDR", &cfg.Addr)
+	str("KOOZLE_PUBLIC_URL", &cfg.PublicURL)
+	str("KOOZLE_DATA_DIR", &cfg.DataDir)
+	str("KOOZLE_LOG_LEVEL", &cfg.LogLevel)
+	str("KOOZLE_LOG_FORMAT", &cfg.LogFormat)
+	boolean("KOOZLE_DOCKER", &cfg.Docker.Enabled)
+	str("KOOZLE_DOCKER_HOST", &cfg.Docker.Host)
+	str("KOOZLE_DOCKER_IGNORE_LABEL", &cfg.Docker.IgnoreLabel)
+	if v := getenv("KOOZLE_DOCKER_BACKFILL"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("KOOZLE_DOCKER_BACKFILL: %v", err))
+		}
+		cfg.Docker.Backfill = n
+	}
+	boolean("KOOZLE_DEMO", &cfg.Demo.Enabled)
+	dur("KOOZLE_DEMO_PERIOD", &cfg.Demo.Period)
+	dur("KOOZLE_DEMO_BACKFILL", &cfg.Demo.Backfill)
+	dur("KOOZLE_RETENTION", &cfg.Retention.MaxAge)
+	if v := getenv("KOOZLE_RETENTION_SIZE"); v != "" {
+		n, err := ParseBytes(v)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("KOOZLE_RETENTION_SIZE: %v", err))
+		}
+		cfg.Retention.MaxSize = Bytes(n)
+	}
+	list := func(key string, dst *[]string) {
+		if v := getenv(key); v != "" {
+			*dst = nil
+			for _, x := range strings.Split(v, ",") {
+				if x = strings.TrimSpace(x); x != "" {
+					*dst = append(*dst, x)
+				}
+			}
+		}
+	}
+	str("KOOZLE_AUTH", &cfg.Auth.Mode)
+	dur("KOOZLE_SESSION_TTL", &cfg.Auth.SessionTTL)
+	str("KOOZLE_ADMIN_USER", &cfg.Auth.AdminUser)
+	str("KOOZLE_ADMIN_PASSWORD", &cfg.Auth.AdminPassword)
+	str("KOOZLE_SETUP_CODE", &cfg.Auth.SetupCode)
+	boolean("KOOZLE_METRICS_PUBLIC", &cfg.Auth.MetricsPublic)
+	boolean("KOOZLE_SECURE_COOKIE", &cfg.Auth.SecureCookie)
+	list("KOOZLE_TRUSTED_PROXIES", &cfg.Auth.TrustedProxies)
+	str("KOOZLE_AUTH_PROXY_HEADER", &cfg.Auth.Proxy.Header)
+	str("KOOZLE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
+	list("KOOZLE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
+	str("KOOZLE_SECRET_KEY", &cfg.SecretKey)
+	switch cfg.Auth.Mode {
+	case "local", "proxy", "none":
+	default:
+		errs = append(errs, fmt.Sprintf("KOOZLE_AUTH: must be local, proxy or none (got %q)", cfg.Auth.Mode))
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("invalid environment: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}

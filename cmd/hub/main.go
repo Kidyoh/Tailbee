@@ -1,0 +1,382 @@
+// Command koozle runs the Koozle hub: Docker log discovery, ingest, storage, API and UI in
+// a single process.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/kidyoh/koozle/internal/alerts"
+	"github.com/kidyoh/koozle/internal/anomaly"
+	"github.com/kidyoh/koozle/internal/api"
+	"github.com/kidyoh/koozle/internal/auth"
+	"github.com/kidyoh/koozle/internal/config"
+	"github.com/kidyoh/koozle/internal/demo"
+	"github.com/kidyoh/koozle/internal/docker"
+	"github.com/kidyoh/koozle/internal/ingest"
+	"github.com/kidyoh/koozle/internal/metrics"
+	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/secrets"
+	"github.com/kidyoh/koozle/internal/server"
+	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/koozle/internal/templates"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+func main() {
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	var err error
+	switch cmd {
+	case "", "serve":
+		err = serve()
+	case "openapi":
+		err = printOpenAPI()
+	case "healthcheck":
+		err = healthcheck()
+	case "reset-password":
+		err = resetPassword(os.Args[2:])
+	case "version", "--version", "-v":
+		fmt.Println(version)
+	case "help", "--help", "-h":
+		fmt.Println("usage: koozle [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec koozle /koozle reset-password admin")
+	default:
+		err = fmt.Errorf("unknown command %q", cmd)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "koozle:", err)
+		os.Exit(1)
+	}
+}
+
+func printOpenAPI() error {
+	b, err := json.MarshalIndent(api.Spec(), "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(string(b))
+	return err
+}
+
+// healthcheck lets the distroless image run a HEALTHCHECK without curl.
+func healthcheck() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	host, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return err
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// authConfig maps the file/env configuration onto the auth service's.
+func authConfig(cfg config.Config) auth.Config {
+	return auth.Config{
+		Mode: cfg.Auth.Mode, SessionTTL: time.Duration(cfg.Auth.SessionTTL),
+		AdminUser: cfg.Auth.AdminUser, AdminPassword: cfg.Auth.AdminPassword, SetupToken: cfg.Auth.SetupCode,
+		MetricsPublic: cfg.Auth.MetricsPublic, SecureCookie: cfg.Auth.SecureCookie,
+		Proxy: auth.ProxyConfig{Header: cfg.Auth.Proxy.Header, Trusted: cfg.Auth.TrustedProxies, DefaultRole: cfg.Auth.Proxy.DefaultRole, Admins: cfg.Auth.Proxy.Admins},
+	}
+}
+
+// resetPassword recovers access: a new random password for the user, who becomes an
+// enabled admin again, signed out everywhere. Safe to run while the server is up.
+func resetPassword(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: koozle reset-password USERNAME")
+	}
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	store, err := sqlite.Open(cfg.DataDir, log)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	svc, err := auth.New(authConfig(cfg), store, log)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	pw := auth.RandomPassword()
+	u, err := store.UserByName(ctx, args[0])
+	if errors.Is(err, storage.ErrNotFound) {
+		if u, err = svc.CreateUser(ctx, args[0], pw, storage.RoleAdmin); err != nil {
+			return err
+		}
+		fmt.Printf("created admin %q with password: %s\n", u.Username, pw)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	role, disabled := storage.RoleAdmin, false
+	if _, err := svc.UpdateUser(ctx, u.ID, &role, &disabled); err != nil {
+		return err
+	}
+	if err := svc.SetPassword(ctx, u.ID, pw); err != nil {
+		return err
+	}
+	fmt.Printf("new password for %q: %s\n(signed out everywhere; change it under Settings → Account)\n", u.Username, pw)
+	return nil
+}
+
+func newLogger(cfg config.Config) *slog.Logger {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
+		level = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	if strings.EqualFold(cfg.LogFormat, "json") {
+		return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, opts))
+}
+
+func retentionPolicy(cfg config.Config) storage.RetentionPolicy {
+	p := storage.RetentionPolicy{MaxAge: time.Duration(cfg.Retention.MaxAge), MaxBytes: int64(cfg.Retention.MaxSize)}
+	for _, r := range cfg.Retention.Rules {
+		p.Rules = append(p.Rules, storage.RetentionRule{Container: r.Container, Label: r.Label, MaxAge: time.Duration(r.MaxAge)})
+	}
+	return p
+}
+
+func serve() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg)
+	slog.SetDefault(log)
+	started := time.Now()
+
+	// Bind first so a port conflict fails fast, before any background work starts.
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	store, err := sqlite.Open(cfg.DataDir, log)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	defer store.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Alert channel credentials are encrypted at rest.
+	key, keySrc, err := secrets.LoadKey(cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	box, err := secrets.New(key)
+	if err != nil {
+		return err
+	}
+	if n, err := store.SetSecretBox(ctx, box); err != nil {
+		return fmt.Errorf("encrypt alert channels: %w", err)
+	} else if n > 0 {
+		log.Info("secrets: encrypted existing alert channels", "count", n)
+	}
+	log.Debug("secrets: key loaded", "source", keySrc)
+
+	authSvc, err := auth.New(authConfig(cfg), store, log)
+	if err != nil {
+		return err
+	}
+	if err := authSvc.Bootstrap(ctx); err != nil {
+		return err
+	}
+	go authSvc.Start(ctx)
+
+	reg := registry.New()
+	hub := ingest.NewHub()
+	meter := ingest.NewMeter()
+	pipe := ingest.NewPipeline(ingest.Config{}, store, hub, meter, log)
+
+	// Intelligence: template mining, anomaly detection and alerting.
+	tmpl, err := templates.NewService(ctx, store, templates.Config{})
+	if err != nil {
+		return fmt.Errorf("load templates: %w", err)
+	}
+	lookupContainer := func(id int64) *model.Container {
+		if c := reg.Lookup(id); c != nil {
+			return c
+		}
+		if c, ok := store.Source(id); ok {
+			c.State = model.StateRemoved
+			return &c
+		}
+		return nil
+	}
+	engine := anomaly.New(anomaly.Config{}, store, anomaly.Lookups{
+		Container: lookupContainer,
+		Template: func(id int64) (anomaly.TemplateInfo, bool) {
+			t, ok := tmpl.Miner.Get(id)
+			return anomaly.TemplateInfo{Text: t.Text(), Level: t.Level}, ok
+		},
+	}, log)
+	engine.Restore(ctx)
+	pipe.SetHooks(ingest.Hooks{
+		Assign:  tmpl.Assign,
+		Observe: []func([]model.Entry){engine.Observe},
+		AfterWrite: func(ctx context.Context) {
+			if err := tmpl.Persist(ctx); err != nil {
+				log.Warn("templates: persist", "err", err)
+			}
+		},
+	})
+	publicURL := cfg.PublicURL
+	if publicURL == "" {
+		publicURL = "http://" + displayAddr(ln.Addr())
+	}
+	alertMgr := alerts.NewManager(store, nil, publicURL, log)
+	engine.Subscribe(func(n anomaly.Notification) { go alertMgr.OnAnomaly(n) })
+	go engine.Start(ctx)
+	go alertMgr.Start(ctx)
+
+	// The pipeline outlives producers so it can drain on shutdown.
+	pipeCtx, stopPipe := context.WithCancel(context.Background())
+	pipeDone := make(chan struct{})
+	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
+
+	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc}
+
+	var watcherDone chan struct{}
+	if cfg.Docker.Enabled {
+		self, _ := os.Hostname() // the short container ID when running in Docker
+		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, reg, store, pipe, log)
+		if err != nil {
+			log.Warn("docker: client init failed; live discovery disabled", "err", err)
+		} else {
+			deps.DockerStatus = func() *docker.Status { s := w.Status(); return &s }
+			w.SetEventRecorder(engine)
+			watcherDone = make(chan struct{})
+			go func() { w.Run(ctx); close(watcherDone) }()
+		}
+	}
+
+	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)
+	dm.SetEventRecorder(engine)
+	deps.Demo = dm
+	if cfg.Demo.Enabled {
+		if err := dm.Start(ctx); err != nil {
+			log.Error("demo: start failed", "err", err)
+		}
+	}
+
+	go maintenance(ctx, store, deps.Retention, log)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           server.New(deps),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	log.Info("koozle ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
+		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "auth", authSvc.Mode(), "startup", time.Since(started).Round(time.Millisecond))
+	if code := authSvc.SetupCode(); code != "" {
+		log.Warn("auth: no accounts yet — open Koozle and create the admin account with this one-time setup code",
+			"setup_code", code, "url", publicURL)
+	}
+	if authSvc.Mode() == auth.ModeNone {
+		log.Warn("auth: authentication is disabled (KOOZLE_AUTH=none); anyone who can reach this port has full access")
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Error("http server failed", "err", err)
+		}
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+	stop()
+	dm.Stop()
+	if watcherDone != nil {
+		<-watcherDone
+	}
+	stopPipe()
+	<-pipeDone
+	return nil
+}
+
+func displayAddr(a net.Addr) string {
+	s := a.String()
+	if strings.HasPrefix(s, "[::]") {
+		return "localhost" + strings.TrimPrefix(s, "[::]")
+	}
+	if strings.HasPrefix(s, "0.0.0.0") {
+		return "localhost" + strings.TrimPrefix(s, "0.0.0.0")
+	}
+	return s
+}
+
+// maintenance applies retention hourly and refreshes storage gauges.
+func maintenance(ctx context.Context, store storage.Store, policy storage.RetentionPolicy, log *slog.Logger) {
+	apply := func() {
+		if err := store.ApplyRetention(ctx, policy, time.Now()); err != nil && ctx.Err() == nil {
+			log.Error("retention failed", "err", err)
+		}
+	}
+	apply()
+	retention := time.NewTicker(time.Hour)
+	defer retention.Stop()
+	gauges := time.NewTicker(30 * time.Second)
+	defer gauges.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-retention.C:
+			apply()
+		case <-gauges.C:
+			if st, err := store.Stats(ctx); err == nil {
+				metrics.StorageBytes.Set(float64(st.Bytes))
+				if policy.MaxBytes > 0 && st.Bytes > policy.MaxBytes {
+					apply()
+				}
+			}
+		}
+	}
+}
