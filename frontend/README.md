@@ -67,12 +67,12 @@ the archive's SHA-256 against `checksums.txt` and installs `koozle` to `/usr/loc
 ## Layout
 
 - `app/`: page, metadata, generated Open Graph image and icons, robots and sitemap
-- `components/`: the page is laid out as a newspaper ("The Koozle Report"), one component
-  per section: `masthead`, `front-page`, `inside`, `plates` (product screenshots),
-  `chronicle`, `ratings`, `classifieds` (install), `letters` (FAQ) and `back-page`.
-  `story.tsx` is the shared 26-second clock that drives the seismograph and the incident
-  slip on the front page.
-- `app/globals.css`: the paper-and-ink theme (colours, fonts, rules, textures)
+- `components/`: one component per section (`hero`, `board`, `features`, `how`, `product`,
+  `alerts`, `calculator`, `install`, `faq`, `footer`). `scene.tsx` renders the pixel-art
+  sky used by the hero, the alerts card, the closing banner and the 404 page.
+- `scripts/pixel-art.py`: draws the pixel art into `public/art/` (deterministic; run it
+  after changing the scene, needs Python with Pillow)
+- `app/globals.css`: colours, fonts and animations
 - `lib/site.ts`: URLs and install commands
 - `lib/releases.ts`: reads `latest.json` from R2
 - `public/screenshots/`: copied from `docs/screenshots` (regenerate with

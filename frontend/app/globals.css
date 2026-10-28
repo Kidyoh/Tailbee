@@ -1,163 +1,133 @@
 @import "tailwindcss";
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
-@import "@fontsource-variable/newsreader/wght.css";
-@import "@fontsource-variable/newsreader/wght-italic.css";
-@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/600.css";
+@import "@fontsource/dm-sans/700.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 
 /*
- * "The Koozle Report": the site is set like a printed newspaper / incident report.
- * Paper and ink, one signal colour (the coral of the logo's anomaly dot), a highlighter
- * for emphasis, and the violet of the mark used only for the mark itself.
+ * Bright and friendly: a white page, pixel-art sky scenes in rounded cards, deep indigo
+ * type, yellow pill buttons and pastel cards. Coral (the logo's anomaly dot) marks
+ * anything that went wrong; violet is the brand.
  */
 @theme {
-  --color-paper: #efe8da;
-  --color-paper-2: #e7dfcd;
-  --color-paper-3: #ddd3bd;
-  --color-ink: #17140f;
-  --color-ink-2: #3a342b;
-  --color-ink-muted: #5c5447;
-  --color-ink-faint: #6f6657;
-  --color-rule: #17140f;
-  --color-coral: #d9472b;
-  --color-coral-ink: #a93019; /* coral for small text: 4.5:1 on every paper tone */
-  --color-coral-soft: #f0b9a6;
-  --color-highlight: #f3d34a;
-  --color-violet: #4f2fd8;
-  --color-ok: #2f6b3f;
+  --color-page: #ffffff;
+  --color-ink: #191536;
+  --color-ink-2: #3f3a5c;
+  --color-muted: #625e7c;
+  --color-line: #e7e5ef;
+  --color-soft: #f6f5fa;
+  --color-yellow: #ffd43b;
+  --color-yellow-2: #ffe36e;
+  --color-yellow-soft: #fff5cc;
+  --color-mint: #e5f5e9;
+  --color-mint-ink: #2b7340;
+  --color-lilac: #eeeaff;
+  --color-violet: #5b3df5;
+  --color-violet-ink: #4a2fd6;
+  --color-sky: #e4f0ff;
+  --color-sky-ink: #1d5fcf;
+  --color-peach: #ffebe3;
+  --color-coral: #ff6b4a;
+  --color-coral-ink: #c13d1d;
 
-  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --ease-ink: cubic-bezier(0.2, 0, 0, 1);
-  --animate-ticker: ticker 60s linear infinite;
-  --animate-stamp: stamp 520ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
-  --animate-rise: rise 700ms var(--ease-ink) both;
-  --animate-blink: blink 1s steps(1) infinite;
+  --animate-drift: drift 140s linear infinite;
+  --animate-bob: bob 3.2s ease-in-out infinite;
+  --animate-flutter: flutter 5s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-out infinite;
+  --animate-in: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-@keyframes ticker {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
 }
-@keyframes stamp {
-  0% { transform: scale(2.2) rotate(-14deg); opacity: 0; }
-  60% { opacity: 1; }
-  100% { transform: scale(1) rotate(-8deg); opacity: 1; }
+@keyframes bob {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(6%, -10%);
+  }
+  50% {
+    transform: translate(12%, 4%);
+  }
+  75% {
+    transform: translate(4%, 12%);
+  }
+}
+@keyframes flutter {
+  0%,
+  100% {
+    transform: translate(0, 0) scaleX(1);
+  }
+  20% {
+    transform: translate(30%, -40%) scaleX(0.55);
+  }
+  40% {
+    transform: translate(60%, -10%) scaleX(1);
+  }
+  60% {
+    transform: translate(30%, 30%) scaleX(0.55);
+  }
+}
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 107 74 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgb(255 107 74 / 0);
+  }
 }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes blink {
-  50% { opacity: 0; }
-}
-@keyframes draw {
-  to { stroke-dashoffset: 0; }
-}
-
-:root {
-  color-scheme: light;
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 4.5rem;
 }
 
 body {
-  background-color: var(--color-paper);
-  /* paper grain + a faint vignette, both static and tiny */
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse at 50% 0%, transparent 60%, rgb(120 100 70 / 0.12));
+  background: var(--color-page);
   color: var(--color-ink);
-  font-family: var(--font-serif);
-  font-optical-sizing: auto;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: var(--color-highlight);
+  background: var(--color-yellow);
   color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-coral);
-  outline-offset: 3px;
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
 }
 
 .font-mono,
 code,
-pre,
-kbd {
+pre {
   font-variant-ligatures: none;
 }
 
-/* ---- print vocabulary ---- */
-
-.rule-double {
-  border-top: 3px double var(--color-rule);
-}
-.rule-thick {
-  border-top: 4px solid var(--color-rule);
+.pixelated {
+  image-rendering: pixelated;
 }
 
-/* section label: small caps between rules */
-.kicker {
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
+/* Section headings: big, tight and two lines. */
+.title {
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.dropcap::first-letter {
-  float: left;
-  font-family: var(--font-display);
-  font-size: 4.6em;
-  line-height: 0.82;
-  padding: 0.04em 0.1em 0 0;
-  color: var(--color-ink);
-}
-
-/* newspaper columns with a hairline between them */
-.columns-news {
-  column-gap: 2rem;
-  column-rule: 1px solid rgb(23 20 15 / 0.25);
-}
-
-.hatch {
-  background-image: repeating-linear-gradient(135deg, rgb(23 20 15 / 0.55) 0 1px, transparent 1px 5px);
-}
-.dots {
-  background-image: radial-gradient(rgb(23 20 15 / 0.5) 0.8px, transparent 1px);
-  background-size: 5px 5px;
-}
-
-/* highlighter stroke behind inline text */
-.marker {
-  background: linear-gradient(transparent 52%, var(--color-highlight) 52%, var(--color-highlight) 90%, transparent 90%);
-  padding: 0 0.12em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-/* perforated top/bottom edge, like a tear-off receipt */
-.perforated {
-  --hole: radial-gradient(circle at 6px 0, transparent 4.5px, var(--color-paper-2) 5px);
-  background: var(--color-paper-2);
-  mask:
-    radial-gradient(circle at 8px 0, transparent 4px, #000 4.5px) top / 16px 51% repeat-x,
-    radial-gradient(circle at 8px 100%, transparent 4px, #000 4.5px) bottom / 16px 51% repeat-x;
-}
-
-.reveal {
-  animation: var(--animate-rise);
+  letter-spacing: -0.035em;
+  line-height: 1.02;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -167,8 +137,7 @@ kbd {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    animation: none !important;
     transition-duration: 0.01ms !important;
   }
 }
