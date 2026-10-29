@@ -21,6 +21,7 @@ const TITLES: Record<string, string> = {
   "/patterns": "Patterns",
   "/anomalies": "Anomalies",
   "/alerts": "Alerts",
+  "/hosts": "Hosts",
   "/settings": "Settings",
 };
 

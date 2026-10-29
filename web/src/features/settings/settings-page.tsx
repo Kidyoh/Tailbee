@@ -1,8 +1,9 @@
 import { useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
-import { Check, Copy, KeyRound, Laptop, LoaderCircle, LogOut, MoreHorizontal, Plus, ShieldCheck, Smartphone, Trash2, UserRound, Users } from "lucide-react";
+import { KeyRound, Laptop, LoaderCircle, LogOut, MoreHorizontal, Plus, ShieldCheck, Smartphone, Trash2, UserRound, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { RelativeTime } from "@/components/log/relative-time";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -244,23 +245,6 @@ const EXPIRY = [
   { value: "0", label: "Never" },
 ];
 
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={() => {
-        void navigator.clipboard?.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? <Check className="text-success" /> : <Copy />}
-      {done ? "Copied" : label}
-    </Button>
-  );
-}
 
 function TokensTab() {
   const tokens = useTokens();

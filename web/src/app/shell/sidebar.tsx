@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Bell, ChevronRight, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Puzzle, ScrollText, Search, Server, Siren, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ContainerTag } from "@/components/log/container-tag";
 import { containerStatus, StatusDot } from "@/components/log/status-dot";
@@ -14,13 +14,14 @@ import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 
-const NAV: { to: "/" | "/logs" | "/explore" | "/patterns" | "/anomalies" | "/alerts"; label: string; icon: LucideIcon; keys: string; match?: string[] }[] = [
+const NAV: { to: "/" | "/logs" | "/explore" | "/patterns" | "/anomalies" | "/alerts" | "/hosts"; label: string; icon: LucideIcon; keys: string; match?: string[] }[] = [
   { to: "/", label: "Overview", icon: LayoutDashboard, keys: "G O" },
   { to: "/logs", label: "Live logs", icon: ScrollText, keys: "G L" },
   { to: "/explore", label: "Explore", icon: Search, keys: "G E" },
   { to: "/patterns", label: "Patterns", icon: Puzzle, keys: "G P" },
   { to: "/anomalies", label: "Anomalies", icon: Siren, keys: "G A", match: ["/incidents"] },
   { to: "/alerts", label: "Alerts", icon: Bell, keys: "G R" },
+  { to: "/hosts", label: "Hosts", icon: Server, keys: "G H" },
 ];
 
 /** Ongoing incidents: seeded from the API, kept fresh by the live stream. */
@@ -121,6 +122,8 @@ function ContainerTree({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
     const f = filter.toLowerCase();
     return activeContainers(containers).filter((c) => (!host || c.host === host) && (!f || c.name.toLowerCase().includes(f)));
   }, [containers, filter, host]);
+  // With containers from several hosts, show which host each one is on.
+  const manyHosts = useMemo(() => new Set(visible.map((c) => c.host)).size > 1, [visible]);
   const groups = useMemo(() => groupContainers(visible), [visible]);
 
   const open = (name: string) => {
@@ -186,10 +189,11 @@ function ContainerTree({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
                   <button
                     onClick={() => open(c.name)}
                     className="group flex h-7 w-full items-center gap-2 rounded-md pl-6 pr-2 text-left text-xs hover:bg-surface-2"
-                    title={`${c.name} — ${c.image}`}
+                    title={`${c.name} — ${c.image}${manyHosts ? ` on ${c.host}` : ""}`}
                   >
                     <StatusDot status={containerStatus(c)} pulse={c.health === "unhealthy" || c.state === "restarting"} />
                     <ContainerTag name={c.name} className="min-w-0 flex-1" />
+                    {manyHosts && <span className="max-w-16 truncate text-2xs text-fg-subtle">{c.host}</span>}
                     <span className="tabular text-2xs text-fg-subtle">{rate > 0 ? `${formatRate(rate)}/s` : ""}</span>
                   </button>
                   </li>
