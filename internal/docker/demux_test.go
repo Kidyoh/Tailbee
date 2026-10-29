@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 func frame(stream byte, payload string) []byte {

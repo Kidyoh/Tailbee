@@ -65,7 +65,7 @@ export function ShortcutSheet() {
   const setOpen = useUI((s) => s.setShortcuts);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent title="Keyboard shortcuts" description="Koozle is designed to be driven from the keyboard.">
+      <DialogContent title="Keyboard shortcuts" description="Tailbee is designed to be driven from the keyboard.">
         <ul className="grid gap-1 px-5 pb-5 pt-3">
           {SHORTCUTS.map((s) => (
             <li key={s.label} className="flex h-8 items-center justify-between border-b border-border/60 text-sm last:border-0">

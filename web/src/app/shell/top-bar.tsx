@@ -26,7 +26,7 @@ const TITLES: Record<string, string> = {
 
 function titleFor(path: string): string {
   if (path.startsWith("/incidents/")) return "Incident";
-  return TITLES[path] ?? "Koozle";
+  return TITLES[path] ?? "Tailbee";
 }
 
 export function TopBar() {

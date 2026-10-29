@@ -8,8 +8,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/kidyoh/koozle/internal/docker"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 type InfoOutput struct {

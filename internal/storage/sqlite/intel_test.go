@@ -3,13 +3,13 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kidyoh/koozle/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/storage/query"
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/secrets"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/secrets"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 func TestTemplatesPersistAndCount(t *testing.T) {

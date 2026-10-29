@@ -130,12 +130,14 @@ def container(px, x0, y0, color, w=44, h=13):
 
 
 def tiny_mark(px, x0, y0):
-    """The Koozle mark, 7x7, painted on a container."""
-    rows = ["#.##...", "#..###.", "#.##o..", "#..###.", "#.##..."]
+    """The Tailbee mark (wings over three log lines), 7x5, painted on a container."""
+    rows = [".w..w..", "######.", ".####o.", "..##..."]
     for j, row in enumerate(rows):
         for i, ch in enumerate(row):
             if ch == "#":
                 put(px, x0 + i, y0 + j, hexc("#ffffff"))
+            elif ch == "w":
+                put(px, x0 + i, y0 + j, hexc("#d6e6ff"))
             elif ch == "o":
                 put(px, x0 + i, y0 + j, hexc("#ff7a59"))
 

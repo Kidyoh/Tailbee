@@ -18,7 +18,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
   if (status.isError || !status.data) {
     return (
-      <Centered icon={<RefreshCw />} title="Can't reach the Koozle server" text="Check that it is running, then retry.">
+      <Centered icon={<RefreshCw />} title="Can't reach the Tailbee server" text="Check that it is running, then retry.">
         <Button onClick={() => void status.refetch()} disabled={status.isFetching}>
           {status.isFetching && <LoaderCircle className="animate-spin" />}
           Retry
@@ -34,7 +34,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <Centered
           icon={<ShieldAlert />}
           title="Not signed in"
-          text="Koozle expects your reverse proxy to sign you in. Open it through the proxy's address, or ask your admin to check the trusted proxy settings."
+          text="Tailbee expects your reverse proxy to sign you in. Open it through the proxy's address, or ask your admin to check the trusted proxy settings."
         />
       );
     }

@@ -11,15 +11,15 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
-	"github.com/kidyoh/koozle/internal/alerts"
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/docker"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/sandbox"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/alerts"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/sandbox"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/templates"
 )
 
 // DemoController starts and stops demo mode.
@@ -78,7 +78,7 @@ func New(mux *http.ServeMux, deps Deps) huma.API {
 
 // Config is the huma configuration shared by the server and the spec generator.
 func Config() huma.Config {
-	cfg := huma.DefaultConfig("Koozle API", APIVersion)
+	cfg := huma.DefaultConfig("Tailbee API", APIVersion)
 	cfg.Info.Description = "Self-hosted container log intelligence. REST under /api/v1, Server-Sent Events under /api/v1/stream."
 	cfg.OpenAPIPath = "/api/v1/openapi"
 	cfg.DocsPath = "/api/v1/docs"
@@ -86,7 +86,7 @@ func Config() huma.Config {
 	cfg.CreateHooks = nil // no $schema links in response bodies
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"session": {Type: "apiKey", In: "cookie", Name: auth.CookieName, Description: "Browser session from POST /api/v1/auth/login"},
-		"token":   {Type: "http", Scheme: "bearer", Description: "API token (kzl_…) created under Settings → API tokens"},
+		"token":   {Type: "http", Scheme: "bearer", Description: "API token (tbee_…) created under Settings → API tokens"},
 	}
 	cfg.Security = []map[string][]string{{"session": {}}, {"token": {}}}
 	return cfg

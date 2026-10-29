@@ -11,7 +11,7 @@ import { defineConfig, type Plugin } from "vite";
 function brotli(): Plugin {
   let outDir = "";
   return {
-    name: "koozle-brotli",
+    name: "tailbee-brotli",
     apply: "build",
     configResolved(c) {
       outDir = c.build.outDir;
@@ -31,7 +31,7 @@ function brotli(): Plugin {
   };
 }
 
-const backend = process.env.KOOZLE_BACKEND ?? "http://localhost:7070";
+const backend = process.env.TAILBEE_BACKEND ?? "http://localhost:7070";
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), brotli()],

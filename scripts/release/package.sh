@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Builds release archives for every platform plus checksums and a latest.json manifest.
 #
-#   VERSION=1.2.3 RELEASES_URL=https://releases.koozle.dev scripts/release/package.sh
+#   VERSION=1.2.3 RELEASES_URL=https://releases.tailbee.uk scripts/release/package.sh
 #
-# Output in dist/: koozle_<v>_<os>_<arch>.tar.gz (zip on Windows), checksums.txt,
+# Output in dist/: tailbee_<v>_<os>_<arch>.tar.gz (zip on Windows), checksums.txt,
 # latest.json and latest.txt. The web UI must already be built into internal/web/dist
 # (`make web`).
 set -euo pipefail
 
 VERSION="${VERSION:?set VERSION, e.g. 1.2.3 (no leading v)}"
 VERSION="${VERSION#v}"
-RELEASES_URL="${RELEASES_URL:-https://releases.koozle.dev}"
+RELEASES_URL="${RELEASES_URL:-https://releases.tailbee.uk}"
 RELEASES_URL="${RELEASES_URL%/}"
 OUT="${OUT:-dist}"
 TARGETS="${TARGETS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64}"
@@ -28,11 +28,11 @@ assets=""
 for target in $TARGETS; do
   os="${target%/*}"
   arch="${target#*/}"
-  name="koozle_${VERSION}_${os}_${arch}"
+  name="tailbee_${VERSION}_${os}_${arch}"
   stage="$OUT/$name"
   mkdir -p "$stage"
-  bin="koozle"
-  [ "$os" = windows ] && bin="koozle.exe"
+  bin="tailbee"
+  [ "$os" = windows ] && bin="tailbee.exe"
   echo "building $name"
   CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
     -ldflags="-s -w -X main.version=v${VERSION}" -o "$stage/$bin" ./cmd/hub
@@ -56,7 +56,7 @@ cat >"$OUT/latest.json" <<JSON
 {
   "version": "$VERSION",
   "date": "$(date -u +%Y-%m-%d)",
-  "notes": "https://github.com/kidyoh/koozle/releases/tag/v$VERSION",
+  "notes": "https://github.com/kidyoh/tailbee/releases/tag/v$VERSION",
   "checksums": "$RELEASES_URL/v$VERSION/checksums.txt",
   "assets": [$assets]
 }

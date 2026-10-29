@@ -1,9 +1,9 @@
 // Package auth authenticates users of the web UI and API.
 //
 // Three modes:
-//   - local (default): accounts stored in Koozle, browser sessions in an HttpOnly cookie,
+//   - local (default): accounts stored in Tailbee, browser sessions in an HttpOnly cookie,
 //     API tokens as bearer tokens for scripts and Prometheus. The first admin is created
-//     from KOOZLE_ADMIN_USER/KOOZLE_ADMIN_PASSWORD or through a setup page that requires a
+//     from TAILBEE_ADMIN_USER/TAILBEE_ADMIN_PASSWORD or through a setup page that requires a
 //     one-time code printed in the server log.
 //   - proxy: a trusted reverse proxy (Authelia, Authentik, oauth2-proxy…) authenticates and
 //     passes the username in a header; requests from other addresses are rejected.
@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // Modes.
@@ -35,11 +35,11 @@ const (
 )
 
 // CookieName holds the session token.
-const CookieName = "koozle_session"
+const CookieName = "tailbee_session"
 
 // TokenPrefix starts every API token so it is recognisable (and greppable by secret
 // scanners).
-const TokenPrefix = "kzl_"
+const TokenPrefix = "tbee_"
 
 // Config tunes authentication.
 type Config struct {
@@ -208,7 +208,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 			name = "admin"
 		}
 		if _, err := s.CreateUser(ctx, name, s.cfg.AdminPassword, storage.RoleAdmin); err != nil {
-			return fmt.Errorf("create admin from KOOZLE_ADMIN_PASSWORD: %w", err)
+			return fmt.Errorf("create admin from TAILBEE_ADMIN_PASSWORD: %w", err)
 		}
 		s.log.Info("auth: created admin account from configuration", "user", name)
 		return nil

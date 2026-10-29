@@ -1,13 +1,13 @@
-# Koozle's public demo on a Hugging Face Docker Space.
+# Tailbee's public demo on a Hugging Face Docker Space.
 #
-# Copy this file and README.md into a new Space (SDK: Docker). The Space builds Koozle from
+# Copy this file and README.md into a new Space (SDK: Docker). The Space builds Tailbee from
 # GitHub, so a "Factory rebuild" in the Space settings picks up the latest code. Set
-# KOOZLE_REF (Space variable or --build-arg) to build a branch or tag other than main.
-ARG KOOZLE_REF=main
+# TAILBEE_REF (Space variable or --build-arg) to build a branch or tag other than main.
+ARG TAILBEE_REF=main
 
 FROM alpine:3.22 AS source
-ARG KOOZLE_REF
-RUN apk add --no-cache git && git clone --depth 1 --branch "${KOOZLE_REF}" https://github.com/kidyoh/koozle /src
+ARG TAILBEE_REF
+RUN apk add --no-cache git && git clone --depth 1 --branch "${TAILBEE_REF}" https://github.com/kidyoh/tailbee /src
 
 FROM node:22-alpine AS web
 WORKDIR /src/web
@@ -23,24 +23,24 @@ COPY --from=source /src/go.mod /src/go.sum ./
 RUN go mod download
 COPY --from=source /src/ ./
 COPY --from=web /src/internal/web/dist ./internal/web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=demo" -o /out/koozle ./cmd/hub && mkdir -p /out/data
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=demo" -o /out/tailbee ./cmd/hub && mkdir -p /out/data
 
 FROM gcr.io/distroless/static-debian12
-COPY --from=build /out/koozle /koozle
+COPY --from=build /out/tailbee /tailbee
 # Spaces run the container as user 1000.
 COPY --from=build --chown=1000:1000 /out/data /data
 USER 1000
 # Sandbox: a shared demo account, alerts never sent, visitors' changes reset daily.
 # Hugging Face's proxy terminates HTTPS and connects from a private address.
-ENV KOOZLE_ADDR=:7860 \
-    KOOZLE_DATA_DIR=/data \
-    KOOZLE_SANDBOX=true \
-    KOOZLE_DEMO=true \
-    KOOZLE_DOCKER=false \
-    KOOZLE_RETENTION=2d \
-    KOOZLE_RETENTION_SIZE=2GB \
-    KOOZLE_SECURE_COOKIE=true \
-    KOOZLE_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32 \
-    KOOZLE_LOG_FORMAT=json
+ENV TAILBEE_ADDR=:7860 \
+    TAILBEE_DATA_DIR=/data \
+    TAILBEE_SANDBOX=true \
+    TAILBEE_DEMO=true \
+    TAILBEE_DOCKER=false \
+    TAILBEE_RETENTION=2d \
+    TAILBEE_RETENTION_SIZE=2GB \
+    TAILBEE_SECURE_COOKIE=true \
+    TAILBEE_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32 \
+    TAILBEE_LOG_FORMAT=json
 EXPOSE 7860
-ENTRYPOINT ["/koozle"]
+ENTRYPOINT ["/tailbee"]

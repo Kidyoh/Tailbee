@@ -18,7 +18,7 @@ export const useQueryHistory = create<{ items: string[]; push: (q: string) => vo
       },
       clear: () => set({ items: [] }),
     }),
-    { name: "koozle-query-history" },
+    { name: "tailbee-query-history" },
   ),
 );
 

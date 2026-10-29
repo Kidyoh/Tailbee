@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/demo"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
-	"github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/demo"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/templates"
 )
 
 // runStack replays an hour of demo history through the full intelligence stack and returns

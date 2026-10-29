@@ -10,9 +10,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/sse"
 
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // LogsEvent carries a batch of log entries in chronological order.

@@ -1,4 +1,4 @@
-export const metadata = { title: "API overview", description: "Authenticate, page through results and handle errors in Koozle's REST API.", alternates: { canonical: "/docs/api" } };
+export const metadata = { title: "API overview", description: "Authenticate, page through results and handle errors in Tailbee's REST API.", alternates: { canonical: "/docs/api" } };
 
 # API overview
 
@@ -15,19 +15,19 @@ Everything the UI does is a REST endpoint under `/api/v1`, described by an OpenA
 Create a token under **Settings → API tokens** and send it as a Bearer token. A token acts with its owner's role (viewer or admin), can expire, and is shown only once.
 
 ```sh
-export KOOZLE=http://localhost:7070
-export KOOZLE_TOKEN=kzl_…
+export TAILBEE=http://localhost:7070
+export TAILBEE_TOKEN=tbee_…
 
-curl -s "$KOOZLE/api/v1/containers" -H "Authorization: Bearer $KOOZLE_TOKEN"
+curl -s "$TAILBEE/api/v1/containers" -H "Authorization: Bearer $TAILBEE_TOKEN"
 ```
 
-In the browser, the UI uses the `koozle_session` cookie set by <Endpoint method="POST" path="/api/v1/auth/login" /> instead. Endpoints marked **public** in this reference need neither; those marked **admin only** need an admin's token or session.
+In the browser, the UI uses the `tailbee_session` cookie set by <Endpoint method="POST" path="/api/v1/auth/login" /> instead. Endpoints marked **public** in this reference need neither; those marked **admin only** need an admin's token or session.
 
 ## Your first search
 
 ```sh
-curl -s -G "$KOOZLE/api/v1/logs/search" \
-  -H "Authorization: Bearer $KOOZLE_TOKEN" \
+curl -s -G "$TAILBEE/api/v1/logs/search" \
+  -H "Authorization: Bearer $TAILBEE_TOKEN" \
   --data-urlencode 'q=level:error container:api since:1h' \
   --data-urlencode 'limit=50'
 ```
@@ -54,7 +54,7 @@ The `q` parameter is the [query language](/docs/search). `from` and `to` (RFC 33
 Search returns newest lines first. When there are more, `next` holds a cursor: pass it back as `cursor` with the same query to get the next, older page. No `next` means you have everything.
 
 ```sh
-curl -s -G "$KOOZLE/api/v1/logs/search" -H "Authorization: Bearer $KOOZLE_TOKEN" \
+curl -s -G "$TAILBEE/api/v1/logs/search" -H "Authorization: Bearer $TAILBEE_TOKEN" \
   --data-urlencode 'q=level:error' --data-urlencode "cursor=$NEXT"
 ```
 
@@ -81,19 +81,19 @@ Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457) wi
 
 ## Writes from scripts
 
-Requests that change something work with a Bearer token from anywhere. With the session cookie, they must come from Koozle's own pages ([why](/docs/security#cross-site-requests)).
+Requests that change something work with a Bearer token from anywhere. With the session cookie, they must come from Tailbee's own pages ([why](/docs/security#cross-site-requests)).
 
 ```sh
-curl -s -X POST "$KOOZLE/api/v1/alerts/rules" \
-  -H "Authorization: Bearer $KOOZLE_TOKEN" -H "Content-Type: application/json" \
+curl -s -X POST "$TAILBEE/api/v1/alerts/rules" \
+  -H "Authorization: Bearer $TAILBEE_TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"API errors","kind":"query","query":"level:>=error container:api","comparator":">","threshold":40,"windowSec":300,"severity":"high","channelIds":[1],"enabled":true}'
 ```
 
 ## Generating a client
 
 ```sh
-curl -s "$KOOZLE/api/v1/openapi.json" -o koozle.json
-npx openapi-typescript koozle.json -o koozle.d.ts      # TypeScript types
+curl -s "$TAILBEE/api/v1/openapi.json" -o tailbee.json
+npx openapi-typescript tailbee.json -o tailbee.d.ts      # TypeScript types
 ```
 
-Any OpenAPI 3.1 generator works; Koozle's own UI uses types generated this way.
+Any OpenAPI 3.1 generator works; Tailbee's own UI uses types generated this way.

@@ -1,4 +1,4 @@
-// Command koozle runs the Koozle hub: Docker log discovery, ingest, storage, API and UI in
+// Command tailbee runs the Tailbee hub: Docker log discovery, ingest, storage, API and UI in
 // a single process.
 package main
 
@@ -16,23 +16,23 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/alerts"
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/config"
-	"github.com/kidyoh/koozle/internal/demo"
-	"github.com/kidyoh/koozle/internal/docker"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/sandbox"
-	"github.com/kidyoh/koozle/internal/secrets"
-	"github.com/kidyoh/koozle/internal/server"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
-	"github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/alerts"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/config"
+	"github.com/kidyoh/tailbee/internal/demo"
+	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/sandbox"
+	"github.com/kidyoh/tailbee/internal/secrets"
+	"github.com/kidyoh/tailbee/internal/server"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/templates"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -56,12 +56,12 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Println("usage: koozle [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec koozle /koozle reset-password admin")
+		fmt.Println("usage: tailbee [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "koozle:", err)
+		fmt.Fprintln(os.Stderr, "tailbee:", err)
 		os.Exit(1)
 	}
 }
@@ -120,7 +120,7 @@ func authConfig(cfg config.Config) auth.Config {
 // enabled admin again, signed out everywhere. Safe to run while the server is up.
 func resetPassword(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: koozle reset-password USERNAME")
+		return errors.New("usage: tailbee reset-password USERNAME")
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -241,7 +241,7 @@ func serve() error {
 		go sb.Run(ctx)
 		log.Warn("sandbox: running as a public demo; anyone can sign in", "user", cfg.Sandbox.User, "reset", time.Duration(cfg.Sandbox.Reset))
 		if cfg.Docker.Enabled {
-			log.Warn("sandbox: Docker discovery is on, so visitors will see this host's real container logs; set KOOZLE_DOCKER=false for a public demo")
+			log.Warn("sandbox: Docker discovery is on, so visitors will see this host's real container logs; set TAILBEE_DOCKER=false for a public demo")
 		}
 	}
 
@@ -334,14 +334,14 @@ func serve() error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	log.Info("koozle ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
+	log.Info("tailbee ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
 		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "auth", authSvc.Mode(), "startup", time.Since(started).Round(time.Millisecond))
 	if code := authSvc.SetupCode(); code != "" {
-		log.Warn("auth: no accounts yet — open Koozle and create the admin account with this one-time setup code",
+		log.Warn("auth: no accounts yet — open Tailbee and create the admin account with this one-time setup code",
 			"setup_code", code, "url", publicURL)
 	}
 	if authSvc.Mode() == auth.ModeNone {
-		log.Warn("auth: authentication is disabled (KOOZLE_AUTH=none); anyone who can reach this port has full access")
+		log.Warn("auth: authentication is disabled (TAILBEE_AUTH=none); anyone who can reach this port has full access")
 	}
 
 	serveErr := make(chan error, 1)

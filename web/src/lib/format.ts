@@ -86,7 +86,7 @@ export function formatAxisTime(ms: number, spanMs: number): string {
 
 const LEADING_TS = /^\s*(?:\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2}| ?UTC)?\]?\s*)/;
 
-/** Drops a leading timestamp (Koozle already shows one) for compact previews. */
+/** Drops a leading timestamp (Tailbee already shows one) for compact previews. */
 export function stripLeadingTimestamp(s: string): string {
   return s.replace(LEADING_TS, "");
 }

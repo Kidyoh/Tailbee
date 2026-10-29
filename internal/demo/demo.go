@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // Phase is the incident script stage at a point in time.
@@ -132,10 +132,10 @@ var services = []struct {
 	name, image string
 }{
 	{SvcGateway, "nginx:1.27-alpine"},
-	{SvcAPI, "koozle-demo/api:2.4.1"},
-	{SvcWorker, "koozle-demo/worker:1.8.2"},
+	{SvcAPI, "tailbee-demo/api:2.4.1"},
+	{SvcWorker, "tailbee-demo/worker:1.8.2"},
 	{SvcDB, "postgres:16.4"},
-	{SvcCache, "koozle-demo/cache:0.9.0"},
+	{SvcCache, "tailbee-demo/cache:0.9.0"},
 }
 
 // Demo runs the simulator. It is safe to Start and Stop repeatedly.
@@ -187,7 +187,7 @@ func (d *Demo) Start(ctx context.Context) error {
 			ID: "demo-" + s.name, Name: s.name, Image: s.image, Host: "demo",
 			Project: "demo-shop", Service: s.name, State: model.StateRunning, Health: model.HealthHealthy, Demo: true,
 			Labels: map[string]string{
-				"com.docker.compose.project": "demo-shop", "com.docker.compose.service": s.name, "koozle.demo": "true",
+				"com.docker.compose.project": "demo-shop", "com.docker.compose.service": s.name, "tailbee.demo": "true",
 			},
 			CreatedAt: now.Add(-26 * time.Hour), StartedAt: now.Add(-26 * time.Hour),
 		}

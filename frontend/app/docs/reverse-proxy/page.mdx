@@ -1,15 +1,15 @@
-export const metadata = { title: "Reverse proxies & HTTPS", description: "Run Koozle behind nginx, Caddy or Traefik, keep live streams flowing, and use proxy authentication.", alternates: { canonical: "/docs/reverse-proxy" } };
+export const metadata = { title: "Reverse proxies & HTTPS", description: "Run Tailbee behind nginx, Caddy or Traefik, keep live streams flowing, and use proxy authentication.", alternates: { canonical: "/docs/reverse-proxy" } };
 
 # Reverse proxies & HTTPS
 
-Koozle speaks plain HTTP on port 7070. Put a reverse proxy in front for HTTPS and a real domain. Three things matter:
+Tailbee speaks plain HTTP on port 7070. Put a reverse proxy in front for HTTPS and a real domain. Three things matter:
 
 1. **Live streams** are Server-Sent Events: the proxy must not buffer them.
-2. **Trust:** tell Koozle where the proxy connects from (`KOOZLE_TRUSTED_PROXIES`). Only then does it believe `X-Forwarded-For` (for rate limiting and session addresses) and `X-Forwarded-Proto` (to mark the session cookie `Secure`).
-3. **Links:** set `KOOZLE_PUBLIC_URL=https://logs.example.com` so alert notifications link to the right place.
+2. **Trust:** tell Tailbee where the proxy connects from (`TAILBEE_TRUSTED_PROXIES`). Only then does it believe `X-Forwarded-For` (for rate limiting and session addresses) and `X-Forwarded-Proto` (to mark the session cookie `Secure`).
+3. **Links:** set `TAILBEE_PUBLIC_URL=https://logs.example.com` so alert notifications link to the right place.
 
 <Callout type="warning" title="Which address is the proxy?">
-  It is the address Koozle *sees* connections from. A proxy in the same Docker network connects from that network's range (for example `172.18.0.0/16`); a proxy on the host reaching a published port usually appears as the bridge gateway (often `172.17.0.1`). The default only trusts `127.0.0.1` and `::1`.
+  It is the address Tailbee *sees* connections from. A proxy in the same Docker network connects from that network's range (for example `172.18.0.0/16`); a proxy on the host reaching a published port usually appears as the bridge gateway (often `172.17.0.1`). The default only trusts `127.0.0.1` and `::1`.
 </Callout>
 
 ## Configurations
@@ -21,7 +21,7 @@ Caddy gets a certificate on its own and flushes event streams immediately.
 
 ```caddyfile title="Caddyfile"
 logs.example.com {
-	reverse_proxy koozle:7070
+	reverse_proxy tailbee:7070
 }
 ```
 
@@ -33,23 +33,23 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-  koozle:
-    image: ghcr.io/kidyoh/koozle:latest
+  tailbee:
+    image: ghcr.io/kidyoh/tailbee:latest
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - koozle-data:/data
+      - tailbee-data:/data
     environment:
-      KOOZLE_PUBLIC_URL: https://logs.example.com
-      KOOZLE_TRUSTED_PROXIES: 172.16.0.0/12
+      TAILBEE_PUBLIC_URL: https://logs.example.com
+      TAILBEE_TRUSTED_PROXIES: 172.16.0.0/12
 volumes:
   caddy-data:
-  koozle-data:
+  tailbee-data:
 ```
 
 </Tab>
 <Tab>
 
-```nginx title="/etc/nginx/conf.d/koozle.conf"
+```nginx title="/etc/nginx/conf.d/tailbee.conf"
 server {
     listen 443 ssl;
     http2 on;
@@ -80,29 +80,29 @@ server {
 }
 ```
 
-With Koozle on the same host and its port published as `127.0.0.1:7070:7070`, nginx connects from the Docker bridge gateway: trust it with `KOOZLE_TRUSTED_PROXIES=172.17.0.1`.
+With Tailbee on the same host and its port published as `127.0.0.1:7070:7070`, nginx connects from the Docker bridge gateway: trust it with `TAILBEE_TRUSTED_PROXIES=172.17.0.1`.
 
 </Tab>
 <Tab>
 
 ```yaml title="docker-compose.yml"
 services:
-  koozle:
-    image: ghcr.io/kidyoh/koozle:latest
+  tailbee:
+    image: ghcr.io/kidyoh/tailbee:latest
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - koozle-data:/data
+      - tailbee-data:/data
     environment:
-      KOOZLE_PUBLIC_URL: https://logs.example.com
-      KOOZLE_TRUSTED_PROXIES: 172.16.0.0/12
+      TAILBEE_PUBLIC_URL: https://logs.example.com
+      TAILBEE_TRUSTED_PROXIES: 172.16.0.0/12
     labels:
       traefik.enable: "true"
-      traefik.http.routers.koozle.rule: Host(`logs.example.com`)
-      traefik.http.routers.koozle.entrypoints: websecure
-      traefik.http.routers.koozle.tls.certresolver: letsencrypt
-      traefik.http.services.koozle.loadbalancer.server.port: "7070"
+      traefik.http.routers.tailbee.rule: Host(`logs.example.com`)
+      traefik.http.routers.tailbee.entrypoints: websecure
+      traefik.http.routers.tailbee.tls.certresolver: letsencrypt
+      traefik.http.services.tailbee.loadbalancer.server.port: "7070"
 volumes:
-  koozle-data:
+  tailbee-data:
 ```
 
 Traefik streams Server-Sent Events without extra settings.
@@ -115,14 +115,14 @@ Traefik streams Server-Sent Events without extra settings.
 The live tail sends a `ping` event every 15 seconds. If the live view stays empty or arrives in bursts behind your proxy, buffering is on:
 
 ```sh
-curl -N -H "Authorization: Bearer $KOOZLE_TOKEN" https://logs.example.com/api/v1/stream/logs
+curl -N -H "Authorization: Bearer $TAILBEE_TOKEN" https://logs.example.com/api/v1/stream/logs
 ```
 
 Lines (and pings) should appear one by one, not all at once when you stop the command.
 
 ## Proxy authentication
 
-With `KOOZLE_AUTH=proxy`, Koozle trusts a username header from the proxy instead of its own sign-in. New users are created on first sight with `KOOZLE_AUTH_PROXY_DEFAULT_ROLE`; usernames in `KOOZLE_AUTH_PROXY_ADMINS` are always admins.
+With `TAILBEE_AUTH=proxy`, Tailbee trusts a username header from the proxy instead of its own sign-in. New users are created on first sight with `TAILBEE_AUTH_PROXY_DEFAULT_ROLE`; usernames in `TAILBEE_AUTH_PROXY_ADMINS` are always admins.
 
 ```caddyfile title="Caddyfile with Authelia"
 logs.example.com {
@@ -130,20 +130,20 @@ logs.example.com {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups
 	}
-	reverse_proxy koozle:7070
+	reverse_proxy tailbee:7070
 }
 ```
 
 ```sh
-KOOZLE_AUTH=proxy
-KOOZLE_TRUSTED_PROXIES=172.16.0.0/12
-KOOZLE_AUTH_PROXY_ADMINS=alice
+TAILBEE_AUTH=proxy
+TAILBEE_TRUSTED_PROXIES=172.16.0.0/12
+TAILBEE_AUTH_PROXY_ADMINS=alice
 ```
 
-For **oauth2-proxy**, which sends `X-Forwarded-User` (or `X-Auth-Request-User` in auth-request mode), set `KOOZLE_AUTH_PROXY_HEADER` to that header.
+For **oauth2-proxy**, which sends `X-Forwarded-User` (or `X-Auth-Request-User` in auth-request mode), set `TAILBEE_AUTH_PROXY_HEADER` to that header.
 
 <Callout type="danger" title="The proxy must own the header">
-  Make sure the proxy sets the user header itself on every request and drops any value the client sent. Koozle refuses the header from untrusted addresses, but cannot tell whether a trusted proxy passed on a forged one.
+  Make sure the proxy sets the user header itself on every request and drops any value the client sent. Tailbee refuses the header from untrusted addresses, but cannot tell whether a trusted proxy passed on a forged one.
 </Callout>
 
-API tokens keep working in proxy mode, so scripts and Prometheus can call Koozle directly with `Authorization: Bearer`.
+API tokens keep working in proxy mode, so scripts and Prometheus can call Tailbee directly with `Authorization: Bearer`.

@@ -26,7 +26,7 @@ export const useHighlightRules = create<RulesState>()(
       remove: (id) => set((s) => ({ rules: s.rules.filter((r) => r.id !== id) })),
       toggle: (id) => set((s) => ({ rules: s.rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)) })),
     }),
-    { name: "koozle-highlight-rules" },
+    { name: "tailbee-highlight-rules" },
   ),
 );
 

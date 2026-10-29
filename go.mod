@@ -1,4 +1,4 @@
-module github.com/kidyoh/koozle
+module github.com/kidyoh/tailbee
 
 go 1.26.0
 

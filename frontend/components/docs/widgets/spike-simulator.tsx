@@ -136,7 +136,7 @@ export function SpikeSimulator() {
     <div className="not-prose my-8 overflow-hidden rounded-3xl border border-line shadow-[0_20px_50px_rgb(25_21_54/0.07)]">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-peach/60 px-5 py-3 text-[13px] font-semibold text-coral-ink">
         <Activity className="size-4" /> Error-spike simulator
-        <span className="font-normal text-muted">· the same rule and thresholds as Koozle, on 90 minutes of synthetic errors</span>
+        <span className="font-normal text-muted">· the same rule and thresholds as Tailbee, on 90 minutes of synthetic errors</span>
       </div>
       <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Slider label="Normal errors / min" value={normal} min={0} max={40} onChange={setNormal} />
@@ -145,7 +145,7 @@ export function SpikeSimulator() {
         <Slider label="Spike length" value={length} min={1} max={15} unit=" min" onChange={setLength} />
       </div>
       <div className="px-3 sm:px-5">
-        <svg viewBox={`0 0 ${W} ${H + 22}`} className="h-auto w-full" role="img" aria-label="Errors per minute with Koozle's baseline and spike threshold">
+        <svg viewBox={`0 0 ${W} ${H + 22}`} className="h-auto w-full" role="img" aria-label="Errors per minute with Tailbee's baseline and spike threshold">
           <rect x="0" y="0" width={WARMUP * bw} height={H} fill="#f6f5fa" />
           <text x="4" y="12" fontSize="10" fill="#625e7c">
             warm-up

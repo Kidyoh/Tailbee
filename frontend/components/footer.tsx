@@ -16,7 +16,7 @@ export function Cta() {
           <p className="mt-4 text-[17px] font-medium text-white [text-shadow:0_1px_12px_rgb(20_80_180/0.6)]">One container. Thirty seconds. Every log, already read.</p>
           <div className="mt-7 flex flex-wrap justify-center gap-3 [text-shadow:none]">
             <a href="#install" className="inline-flex items-center gap-2 rounded-full bg-yellow px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(201_150_0/0.45)] hover:bg-yellow-2">
-              Install Koozle <ArrowRight className="size-4" />
+              Install Tailbee <ArrowRight className="size-4" />
             </a>
             <a href={GITHUB_URL} className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(18_70_160/0.2)]">
               Star on GitHub <ArrowUpRight className="size-4" />
@@ -33,9 +33,9 @@ export function Footer() {
     <footer className="mx-auto max-w-6xl px-5 pb-10 pt-12 sm:px-8">
       <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
         <div>
-          <a href="#top" className="flex items-center gap-2" aria-label="Koozle home">
+          <a href="#top" className="flex items-center gap-2" aria-label="Tailbee home">
             <Mark className="size-8" id="foot" />
-            <span className="text-[20px] font-semibold tracking-[-0.03em]">koozle</span>
+            <span className="text-[20px] font-semibold tracking-[-0.03em]">tailbee</span>
           </a>
           <p className="mt-2 text-[14px] text-muted">Logs that explain themselves.</p>
         </div>
@@ -51,7 +51,7 @@ export function Footer() {
         </nav>
       </div>
       <div className="mt-10 flex flex-col justify-between gap-3 border-t border-line pt-5 text-[12.5px] text-muted sm:flex-row">
-        <span>© {new Date().getFullYear()} Koozle</span>
+        <span>© {new Date().getFullYear()} Tailbee</span>
         <span>Product previews use demo data.</span>
         <span>Self-hosted. No telemetry.</span>
       </div>

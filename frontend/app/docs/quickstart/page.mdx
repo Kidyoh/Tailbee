@@ -1,14 +1,14 @@
-export const metadata = { title: "Quickstart", description: "Install Koozle with Docker, Compose or a single binary and sign in.", alternates: { canonical: "/docs/quickstart" } };
+export const metadata = { title: "Quickstart", description: "Install Tailbee with Docker, Compose or a single binary and sign in.", alternates: { canonical: "/docs/quickstart" } };
 
 # Quickstart
 
-Install Koozle next to your containers, claim it with a one-time setup code, and every container on the host appears within a second.
+Install Tailbee next to your containers, claim it with a one-time setup code, and every container on the host appears within a second.
 
 <Callout type="warning" title="Image not on ghcr.io yet">
-  The release workflow has not published `ghcr.io/kidyoh/koozle` yet. Until it does, build the image from source (the **From source** tab) or use the binary.
+  The release workflow has not published `ghcr.io/kidyoh/tailbee` yet. Until it does, build the image from source (the **From source** tab) or use the binary.
 </Callout>
 
-## 1. Start Koozle
+## 1. Start Tailbee
 
 <Tabs items={["Docker", "Compose", "Binary", "From source"]} group="install">
 <Tab>
@@ -16,10 +16,10 @@ Install Koozle next to your containers, claim it with a one-time setup code, and
 Mount the Docker socket read-only and a volume for the data:
 
 ```sh
-docker run -d --name koozle -p 7070:7070 \
+docker run -d --name tailbee -p 7070:7070 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v koozle-data:/data \
-  ghcr.io/kidyoh/koozle:latest
+  -v tailbee-data:/data \
+  ghcr.io/kidyoh/tailbee:latest
 ```
 
 </Tab>
@@ -29,20 +29,20 @@ Save this as `docker-compose.yml`, then run `docker compose up -d`:
 
 ```yaml title="docker-compose.yml"
 services:
-  koozle:
-    image: ghcr.io/kidyoh/koozle:latest
+  tailbee:
+    image: ghcr.io/kidyoh/tailbee:latest
     restart: unless-stopped
     ports: ["7070:7070"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - koozle-data:/data
+      - tailbee-data:/data
     environment:
-      KOOZLE_RETENTION: 7d
-      KOOZLE_RETENTION_SIZE: 5GB
+      TAILBEE_RETENTION: 7d
+      TAILBEE_RETENTION_SIZE: 5GB
     labels:
-      koozle.ignore: "true" # don't ingest Koozle's own logs
+      tailbee.ignore: "true" # don't ingest Tailbee's own logs
 volumes:
-  koozle-data:
+  tailbee-data:
 ```
 
 The [configuration builder](/docs/configuration#build-your-configuration) writes this file for your choices.
@@ -53,11 +53,11 @@ The [configuration builder](/docs/configuration#build-your-configuration) writes
 On Linux and macOS, the installer picks the right build, verifies its SHA-256 checksum and installs it to `/usr/local/bin` (or `~/.local/bin`):
 
 ```sh
-curl -fsSL https://koozle.dev/install.sh | sh
-koozle            # http://localhost:7070, data in ./data
+curl -fsSL https://tailbee.uk/install.sh | sh
+tailbee            # http://localhost:7070, data in ./data
 ```
 
-`KOOZLE_VERSION` pins a version and `KOOZLE_INSTALL_DIR` changes where the binary goes. The binary needs access to the Docker socket, so run it as a user in the `docker` group.
+`TAILBEE_VERSION` pins a version and `TAILBEE_INSTALL_DIR` changes where the binary goes. The binary needs access to the Docker socket, so run it as a user in the `docker` group.
 
 </Tab>
 <Tab>
@@ -65,32 +65,32 @@ koozle            # http://localhost:7070, data in ./data
 You need Go 1.26+, Node 22+ and Make:
 
 ```sh
-git clone https://github.com/kidyoh/koozle && cd koozle
-make build        # builds the UI and bin/koozle
-./bin/koozle      # or: make docker, for an image tagged koozle:latest
+git clone https://github.com/kidyoh/tailbee && cd tailbee
+make build        # builds the UI and bin/tailbee
+./bin/tailbee      # or: make docker, for an image tagged tailbee:latest
 ```
 
-To build only the image: `docker build -f deploy/Dockerfile -t koozle:local .`
+To build only the image: `docker build -f deploy/Dockerfile -t tailbee:local .`
 
 </Tab>
 </Tabs>
 
 ## 2. Claim it
 
-Open [http://localhost:7070](http://localhost:7070). A fresh instance asks for a **setup code**, so only someone with access to the host can create the first admin. Koozle prints it in its log:
+Open [http://localhost:7070](http://localhost:7070). A fresh instance asks for a **setup code**, so only someone with access to the host can create the first admin. Tailbee prints it in its log:
 
 ```sh
-docker logs koozle 2>&1 | grep setup_code
+docker logs tailbee 2>&1 | grep setup_code
 ```
 
 ```text
-level=WARN msg="auth: no accounts yet — open Koozle and create the admin account with this one-time setup code" setup_code=K2ZTX-NNDGX
+level=WARN msg="auth: no accounts yet — open Tailbee and create the admin account with this one-time setup code" setup_code=K2ZTX-NNDGX
 ```
 
 Enter the code, choose a username and a password of at least 10 characters, and you are in.
 
 <Callout type="tip" title="Skip the setup page">
-  Set `KOOZLE_ADMIN_PASSWORD` (and optionally `KOOZLE_ADMIN_USER`, default `admin`) and Koozle creates the admin on first start. This suits automation and Compose files.
+  Set `TAILBEE_ADMIN_PASSWORD` (and optionally `TAILBEE_ADMIN_USER`, default `admin`) and Tailbee creates the admin on first start. This suits automation and Compose files.
 </Callout>
 
 <Screenshot src="/docs/setup.png" alt="The first-run setup screen asking for the setup code" caption="First-run setup: the code from the log, then your admin account." />

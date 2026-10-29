@@ -91,8 +91,8 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 
 		if isMetrics {
 			if p == nil && !s.MetricsPublic() {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="koozle"`)
-				http.Error(w, "unauthorized: use an API token (Authorization: Bearer kzl_…)", http.StatusUnauthorized)
+				w.Header().Set("WWW-Authenticate", `Bearer realm="tailbee"`)
+				http.Error(w, "unauthorized: use an API token (Authorization: Bearer tbee_…)", http.StatusUnauthorized)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -101,7 +101,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 
 		// Browsers attach ambient credentials (the session cookie, a proxy's cookie, or none
 		// at all with auth off) to cross-site requests too; refuse state changes that do not
-		// come from Koozle's own pages. Bearer tokens are never sent implicitly.
+		// come from Tailbee's own pages. Bearer tokens are never sent implicitly.
 		if unsafeMethod(r.Method) && (p == nil || p.Via != "token") && !sameOrigin(r) {
 			problem(w, http.StatusForbidden, "cross-site request refused")
 			return

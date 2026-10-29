@@ -2,7 +2,7 @@ import GithubSlugger from "github-slugger";
 import spec from "@/content/openapi.json";
 import { API_TAGS } from "./nav";
 
-/* A small reader over Koozle's OpenAPI document (content/openapi.json, a copy of api/openapi.json). */
+/* A small reader over Tailbee's OpenAPI document (content/openapi.json, a copy of api/openapi.json). */
 
 export interface Schema {
   type?: string | string[];

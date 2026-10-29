@@ -7,7 +7,7 @@ import { useSetup } from "@/lib/auth";
 import { AuthLayout, Field } from "./auth-layout";
 import { PasswordMeter } from "./password-meter";
 
-const LOG_CMD = "docker logs koozle 2>&1 | grep setup_code";
+const LOG_CMD = "docker logs tailbee 2>&1 | grep setup_code";
 
 export function SetupPage() {
   const setup = useSetup();
@@ -21,12 +21,12 @@ export function SetupPage() {
 
   return (
     <AuthLayout
-      title="Welcome to Koozle"
+      title="Welcome to Tailbee"
       subtitle="Create the admin account. You can invite others afterwards."
       footer={
         <span className="flex gap-1.5">
           <ShieldCheck className="size-3.5 shrink-0 text-success" />
-          Passwords are hashed with argon2id. Prefer to configure this in advance? Set KOOZLE_ADMIN_PASSWORD.
+          Passwords are hashed with argon2id. Prefer to configure this in advance? Set TAILBEE_ADMIN_PASSWORD.
         </span>
       }
     >

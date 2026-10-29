@@ -1,4 +1,4 @@
-export const metadata = { title: "Search & query language", description: "Koozle's query language: full text, levels, fields, comparisons, regex and time ranges, with a playground.", alternates: { canonical: "/docs/search" } };
+export const metadata = { title: "Search & query language", description: "Tailbee's query language: full text, levels, fields, comparisons, regex and time ranges, with a playground.", alternates: { canonical: "/docs/search" } };
 
 # Search & query language
 
@@ -12,7 +12,7 @@ Terms are separated by spaces and **all must match**. A leading `-` negates any 
 
 ## Try it
 
-The playground runs a port of Koozle's parser and matcher on sixteen lines from the demo shop. Edit the query, or pick an example.
+The playground runs a port of Tailbee's parser and matcher on sixteen lines from the demo shop. Edit the query, or pick an example.
 
 <QueryPlayground />
 
@@ -57,7 +57,7 @@ Any other key is a field: `status:500`, `user.id:42`, `json.duration_ms:>1000` (
 
 ### Fields
 
-Koozle reads fields from **JSON lines** (nested objects become dotted keys) and **logfmt** (`key=value` pairs; at least two per line). Values are compared as text, with `*` wildcards, or as numbers with `>`, `>=`, `<` and `<=`.
+Tailbee reads fields from **JSON lines** (nested objects become dotted keys) and **logfmt** (`key=value` pairs; at least two per line). Values are compared as text, with `*` wildcards, or as numbers with `>`, `>=`, `<` and `<=`.
 
 ### Time
 

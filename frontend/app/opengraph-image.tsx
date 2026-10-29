@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "Koozle — logs that explain themselves";
+export const alt = "Tailbee — logs that explain themselves";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -23,15 +23,14 @@ export default async function OpenGraphImage() {
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <svg width="52" height="52" viewBox="0 0 64 64">
               <rect width="64" height="64" rx="16" fill="#5b3df5" />
-              <rect x="14" y="13" width="6.5" height="38" rx="3.25" fill="#fff" />
-              <rect x="38" y="13" width="13" height="5" rx="2.5" fill="#fff" />
-              <rect x="32" y="21.25" width="19" height="5" rx="2.5" fill="#fff" />
-              <rect x="25" y="29.5" width="12" height="5" rx="2.5" fill="#fff" />
-              <circle cx="45.5" cy="32" r="4" fill="#ff7a59" />
-              <rect x="32" y="37.75" width="19" height="5" rx="2.5" fill="#fff" />
-              <rect x="38" y="46" width="13" height="5" rx="2.5" fill="#fff" />
+              <ellipse cx="23.5" cy="18.5" rx="7.5" ry="6" fill="#fff" fillOpacity="0.5" transform="rotate(-24 23.5 18.5)" />
+              <ellipse cx="40.5" cy="18.5" rx="7.5" ry="6" fill="#fff" fillOpacity="0.5" transform="rotate(24 40.5 18.5)" />
+              <rect x="13" y="27" width="38" height="6" rx="3" fill="#fff" />
+              <rect x="17" y="36.5" width="26" height="6" rx="3" fill="#fff" />
+              <circle cx="48.5" cy="39.5" r="4" fill="#ff7a59" />
+              <rect x="22" y="46" width="20" height="6" rx="3" fill="#fff" />
             </svg>
-            <span style={{ fontSize: 40, fontWeight: 600, letterSpacing: -1.5 }}>koozle</span>
+            <span style={{ fontSize: 40, fontWeight: 600, letterSpacing: -1.5 }}>tailbee</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 28, fontSize: 86, fontWeight: 600, lineHeight: 1, letterSpacing: -4, textShadow: "0 3px 0 rgba(18,70,160,0.3)" }}>
             <span>Logs that explain</span>

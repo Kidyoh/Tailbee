@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 func setup(t *testing.T) (*Sandbox, *sqlite.Store, *auth.Service) {
@@ -22,7 +22,7 @@ func setup(t *testing.T) (*Sandbox, *sqlite.Store, *auth.Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb, err := New(Options{User: "demo", Password: "koozle-demo"}, st, svc, nil)
+	sb, err := New(Options{User: "demo", Password: "tailbee-demo"}, st, svc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestResetRemovesVisitorChangesAndSeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	demo, err := st.UserByName(ctx, "demo")
-	if err != nil || demo.Role != storage.RoleAdmin || !auth.CheckPassword(demo.PasswordHash, "koozle-demo") {
+	if err != nil || demo.Role != storage.RoleAdmin || !auth.CheckPassword(demo.PasswordHash, "tailbee-demo") {
 		t.Fatalf("demo account not ready: %+v %v", demo, err)
 	}
 
@@ -69,7 +69,7 @@ func TestResetRemovesVisitorChangesAndSeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	users, _ := st.Users(ctx)
-	if len(users) != 1 || users[0].Username != "demo" || users[0].Role != storage.RoleAdmin || !auth.CheckPassword(users[0].PasswordHash, "koozle-demo") {
+	if len(users) != 1 || users[0].Username != "demo" || users[0].Role != storage.RoleAdmin || !auth.CheckPassword(users[0].PasswordHash, "tailbee-demo") {
 		t.Fatalf("users after reset: %+v", users)
 	}
 	if toks, _ := st.Tokens(ctx, demo.ID); len(toks) != 0 {

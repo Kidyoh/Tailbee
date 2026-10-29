@@ -47,7 +47,7 @@ func TestLoadKey(t *testing.T) {
 		t.Fatal("key changed between loads")
 	}
 	k3, src, _ := LoadKey(dir, "correct horse battery staple")
-	if src != "KOOZLE_SECRET_KEY" || string(k3) == string(k1) || len(k3) != 32 {
+	if src != "TAILBEE_SECRET_KEY" || string(k3) == string(k1) || len(k3) != 32 {
 		t.Fatal("env key not used")
 	}
 	if got := ParseKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="); len(got) != 32 || got[0] != 0 {

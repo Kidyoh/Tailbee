@@ -1,8 +1,8 @@
-export const metadata = { title: "Monitoring Koozle", alternates: { canonical: "/docs/monitoring" } };
+export const metadata = { title: "Monitoring Tailbee", alternates: { canonical: "/docs/monitoring" } };
 
-# Monitoring Koozle
+# Monitoring Tailbee
 
-Koozle watches your containers; here is how to watch Koozle.
+Tailbee watches your containers; here is how to watch Tailbee.
 
 ## Health
 
@@ -10,34 +10,34 @@ Koozle watches your containers; here is how to watch Koozle.
 
 ```sh
 curl -s http://localhost:7070/healthz      # ok
-docker exec koozle /koozle healthcheck     # exit code 0 when healthy
+docker exec tailbee /tailbee healthcheck     # exit code 0 when healthy
 ```
 
 ## Prometheus
 
-`/metrics` serves Prometheus metrics. It needs an [API token](/docs/security#api-tokens) unless `KOOZLE_METRICS_PUBLIC=true`.
+`/metrics` serves Prometheus metrics. It needs an [API token](/docs/security#api-tokens) unless `TAILBEE_METRICS_PUBLIC=true`.
 
 ```yaml title="prometheus.yml"
 scrape_configs:
-  - job_name: koozle
+  - job_name: tailbee
     authorization:
-      credentials: kzl_…
+      credentials: tbee_…
     static_configs:
-      - targets: ["koozle:7070"]
+      - targets: ["tailbee:7070"]
 ```
 
 | Metric | Type | |
 | --- | --- | --- |
-| `koozle_ingest_lines_total` | counter | lines ingested, by level |
-| `koozle_ingest_bytes_total` | counter | raw log bytes ingested |
-| `koozle_ingest_queue_depth` | gauge | lines waiting to be parsed |
-| `koozle_ingest_batch_write_seconds` | histogram | time to persist one batch |
-| `koozle_ingest_write_errors_total` | counter | batches that failed to persist |
-| `koozle_docker_log_readers` | gauge | containers being tailed |
-| `koozle_stream_subscribers` | gauge | active live-tail subscribers |
-| `koozle_stream_dropped_lines_total` | counter | lines dropped for slow live-tail subscribers |
-| `koozle_storage_bytes` | gauge | bytes used by the data directory |
-| `koozle_search_seconds` | histogram | search latency |
+| `tailbee_ingest_lines_total` | counter | lines ingested, by level |
+| `tailbee_ingest_bytes_total` | counter | raw log bytes ingested |
+| `tailbee_ingest_queue_depth` | gauge | lines waiting to be parsed |
+| `tailbee_ingest_batch_write_seconds` | histogram | time to persist one batch |
+| `tailbee_ingest_write_errors_total` | counter | batches that failed to persist |
+| `tailbee_docker_log_readers` | gauge | containers being tailed |
+| `tailbee_stream_subscribers` | gauge | active live-tail subscribers |
+| `tailbee_stream_dropped_lines_total` | counter | lines dropped for slow live-tail subscribers |
+| `tailbee_storage_bytes` | gauge | bytes used by the data directory |
+| `tailbee_search_seconds` | histogram | search latency |
 
 Plus the standard Go runtime and process metrics.
 
@@ -45,17 +45,17 @@ Plus the standard Go runtime and process metrics.
 
 ```yaml title="rules.yml"
 groups:
-  - name: koozle
+  - name: tailbee
     rules:
-      - alert: KoozleWriteErrors
-        expr: increase(koozle_ingest_write_errors_total[10m]) > 0
-      - alert: KoozleBacklog
-        expr: koozle_ingest_queue_depth > 10000
+      - alert: TailbeeWriteErrors
+        expr: increase(tailbee_ingest_write_errors_total[10m]) > 0
+      - alert: TailbeeBacklog
+        expr: tailbee_ingest_queue_depth > 10000
         for: 5m
-      - alert: KoozleDiskNearCap
-        expr: koozle_storage_bytes > 0.9 * 5e9   # your KOOZLE_RETENTION_SIZE
+      - alert: TailbeeDiskNearCap
+        expr: tailbee_storage_bytes > 0.9 * 5e9   # your TAILBEE_RETENTION_SIZE
 ```
 
-## Koozle's own logs
+## Tailbee's own logs
 
-Koozle logs to stdout in `text` or `json` format (`KOOZLE_LOG_FORMAT`) at `info` level by default (`KOOZLE_LOG_LEVEL`). It does not ingest its own container's logs. To look into a performance problem, `KOOZLE_PPROF=1` exposes Go's profiler at `/debug/pprof`.
+Tailbee logs to stdout in `text` or `json` format (`TAILBEE_LOG_FORMAT`) at `info` level by default (`TAILBEE_LOG_LEVEL`). It does not ingest its own container's logs. To look into a performance problem, `TAILBEE_PPROF=1` exposes Go's profiler at `/debug/pprof`.

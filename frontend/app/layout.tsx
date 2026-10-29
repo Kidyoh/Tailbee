@@ -3,17 +3,17 @@ import type { ReactNode } from "react";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const title = "Koozle — container logs that explain themselves";
+const title = "Tailbee — container logs that explain themselves";
 const description =
   "Self-hosted log intelligence for Docker. Live tail, full-text search, pattern mining, anomaly detection, incidents and alerts in one 20 MB binary. One command to install.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: title, template: "%s · Koozle" },
+  title: { default: title, template: "%s · Tailbee" },
   description,
-  applicationName: "Koozle",
+  applicationName: "Tailbee",
   keywords: ["docker logs", "log viewer", "self-hosted", "log search", "anomaly detection", "observability", "dozzle alternative"],
-  openGraph: { type: "website", url: SITE_URL, siteName: "Koozle", title, description },
+  openGraph: { type: "website", url: SITE_URL, siteName: "Tailbee", title, description },
   twitter: { card: "summary_large_image", title, description },
 };
 

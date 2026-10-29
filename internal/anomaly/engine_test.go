@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 type harness struct {

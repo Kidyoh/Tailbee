@@ -25,7 +25,7 @@ import { useLogStream } from "./use-log-stream";
 
 const LEVEL_CHOICES = ["error", "warn", "info", "debug"] as const;
 const MAX_PANES = 4;
-const JUMP_EVENT = "koozle:jump-live";
+const JUMP_EVENT = "tailbee:jump-live";
 
 function buildQuery(containers: string[], levels: Set<string>, filter: string, host: string | null): string {
   const parts: string[] = [];
@@ -169,7 +169,7 @@ export function LiveLogsPage() {
               onClick={() => {
                 const merged = [...panesRef.current.values()].flatMap((g) => g());
                 merged.sort((a, b) => a.ts.localeCompare(b.ts));
-                download(merged, selected.length === 1 ? selected[0]! : "koozle");
+                download(merged, selected.length === 1 ? selected[0]! : "tailbee");
               }}
             >
               <Download />

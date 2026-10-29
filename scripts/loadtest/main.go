@@ -3,7 +3,7 @@
 //
 //	go run ./scripts/loadtest -rate 10000 -duration 30s -procs 2
 //
-// It runs in-process (no HTTP, no Docker) so it measures Koozle's own costs.
+// It runs in-process (no HTTP, no Docker) so it measures Tailbee's own costs.
 package main
 
 import (
@@ -20,13 +20,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
-	tmpl "github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	tmpl "github.com/kidyoh/tailbee/internal/templates"
 )
 
 var templates = []func(r *rand.Rand, t time.Time) string{
@@ -88,7 +88,7 @@ func main() {
 
 	dataDir := *dir
 	if dataDir == "" {
-		d, err := os.MkdirTemp("", "koozle-load-*")
+		d, err := os.MkdirTemp("", "tailbee-load-*")
 		if err != nil {
 			panic(err)
 		}
@@ -148,7 +148,7 @@ func main() {
 		return
 	}
 
-	fmt.Printf("koozle loadtest: %d lines/s for %s across %d containers, GOMAXPROCS=%d\n", *rate, *duration, *containers, *procs)
+	fmt.Printf("tailbee loadtest: %d lines/s for %s across %d containers, GOMAXPROCS=%d\n", *rate, *duration, *containers, *procs)
 	var sent atomic.Int64
 	cpu0, wall0 := cpuTime(), time.Now()
 	var peakRSS float64
@@ -207,7 +207,7 @@ func main() {
 var suite = []string{``, `level:error`, `"request completed"`, `container:svc-007 level:>=warn`, `status:502`, `duration_ms:>70`, `timeout`, `/job_00\d+/`}
 
 func runHistory(ctx context.Context, pipe *ingest.Pipeline, store *sqlite.Store, sources []int64, history time.Duration, lines int, stop context.CancelFunc, done chan struct{}) {
-	fmt.Printf("koozle loadtest: writing %d lines spread over %s\n", lines, history)
+	fmt.Printf("tailbee loadtest: writing %d lines spread over %s\n", lines, history)
 	r := rand.New(rand.NewPCG(3, 4))
 	end := time.Now()
 	start := end.Add(-history)

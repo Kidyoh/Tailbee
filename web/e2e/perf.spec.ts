@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Performance checks (run with: npx playwright test perf). Not part of the default CI flow
 // because timings depend on the machine.
-test.skip(!process.env.KOOZLE_PERF, "set KOOZLE_PERF=1 to run performance checks");
+test.skip(!process.env.TAILBEE_PERF, "set TAILBEE_PERF=1 to run performance checks");
 
 const DEMO = "http://localhost:7171";
 const LINES = 100_000;

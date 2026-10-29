@@ -54,7 +54,7 @@ export function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; 
     <div className="flex h-full flex-col">
       <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
         <Logo className="size-6 shrink-0" />
-        {!collapsed && <span className="flex-1 text-[15px] font-semibold tracking-tight">Koozle</span>}
+        {!collapsed && <span className="flex-1 text-[15px] font-semibold tracking-tight">Tailbee</span>}
         {!collapsed && (
           <Tooltip content={<span className="flex items-center gap-1.5">Collapse sidebar <Kbd>[</Kbd></span>}>
             <button onClick={toggle} aria-label="Collapse sidebar" className="hidden rounded-md p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg lg:inline-flex">

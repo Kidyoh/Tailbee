@@ -1,6 +1,6 @@
-# koozle.dev — the Koozle website
+# tailbee.uk — the Tailbee website
 
-The landing page for Koozle: a Next.js app deployed on **Vercel**, with release downloads
+The landing page for Tailbee: a Next.js app deployed on **Vercel**, with release downloads
 served from **Cloudflare R2**.
 
 ```sh
@@ -12,15 +12,15 @@ npm run build      # production build (what Vercel runs)
 
 ## Deploy on Vercel
 
-1. In Vercel, **Add New → Project** and import `kidyoh/koozle`.
+1. In Vercel, **Add New → Project** and import `kidyoh/tailbee`.
 2. Set **Root Directory** to `frontend`. The framework (Next.js) and the build settings
    come from `vercel.json`.
 3. Under **Environment Variables**, set:
 
    | Variable | Example | Used for |
    | --- | --- | --- |
-   | `NEXT_PUBLIC_SITE_URL` | `https://koozle.dev` | canonical URL, Open Graph, sitemap, the `curl … /install.sh` command |
-   | `NEXT_PUBLIC_RELEASES_URL` | `https://releases.koozle.dev` | where `latest.json` and the binaries live (R2) |
+   | `NEXT_PUBLIC_SITE_URL` | `https://tailbee.uk` | canonical URL, Open Graph, sitemap, the `curl … /install.sh` command |
+   | `NEXT_PUBLIC_RELEASES_URL` | `https://releases.tailbee.uk` | where `latest.json` and the binaries live (R2) |
 
 4. Deploy, then add your domain under **Settings → Domains**.
 
@@ -38,14 +38,14 @@ The `binaries` job in `.github/workflows/release.yml` runs on every `v*` tag:
 
 One-time setup:
 
-1. **Cloudflare → R2 → Create bucket**, for example `koozle-releases`.
+1. **Cloudflare → R2 → Create bucket**, for example `tailbee-releases`.
 2. In the bucket, **Settings → Public access → Custom domain**: connect
-   `releases.koozle.dev`, or use the `r2.dev` URL.
+   `releases.tailbee.uk`, or use the `r2.dev` URL.
 3. **R2 → Manage API tokens → Create API token** with *Object Read & Write* on that bucket.
 4. In GitHub, **Settings → Secrets and variables → Actions**:
    - secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
-   - variables `R2_BUCKET` (`koozle-releases`) and `RELEASES_URL`
-     (`https://releases.koozle.dev`)
+   - variables `R2_BUCKET` (`tailbee-releases`) and `RELEASES_URL`
+     (`https://releases.tailbee.uk`)
 
 Until the first release is published, the site hides the download table and shows the
 Docker instructions. Without the R2 settings the job skips the upload with a warning and
@@ -56,13 +56,13 @@ still attaches the files to the GitHub release.
 `public/install.sh` is served at `/install.sh`:
 
 ```sh
-curl -fsSL https://koozle.dev/install.sh | sh
+curl -fsSL https://tailbee.uk/install.sh | sh
 ```
 
 It detects the OS and architecture, reads `latest.txt` from the release bucket, verifies
-the archive's SHA-256 against `checksums.txt` and installs `koozle` to `/usr/local/bin`
-(or `~/.local/bin`). Override with `KOOZLE_VERSION`, `KOOZLE_INSTALL_DIR` or
-`KOOZLE_RELEASES_URL`.
+the archive's SHA-256 against `checksums.txt` and installs `tailbee` to `/usr/local/bin`
+(or `~/.local/bin`). Override with `TAILBEE_VERSION`, `TAILBEE_INSTALL_DIR` or
+`TAILBEE_RELEASES_URL`.
 
 ## Layout
 

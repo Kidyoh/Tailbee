@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // RawLine is an unparsed line read from a source.

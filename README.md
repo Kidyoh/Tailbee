@@ -1,4 +1,4 @@
-# Koozle
+# Tailbee
 
 **Container log intelligence with Dozzle-level simplicity.** One `docker run` gives you a
 live, searchable, persistent view of every container's logs — a single ~19 MB static binary
@@ -13,28 +13,28 @@ with the web UI embedded, no external database, nothing to configure.
 ## Quick start
 
 ```sh
-docker run -d --name koozle -p 7070:7070 \
+docker run -d --name tailbee -p 7070:7070 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v koozle-data:/data \
-  ghcr.io/kidyoh/koozle:latest
+  -v tailbee-data:/data \
+  ghcr.io/kidyoh/tailbee:latest
 ```
 
 Open <http://localhost:7070> and create the admin account. The first visit asks for a
-one-time **setup code** that Koozle prints in its log, so only someone with access to the
+one-time **setup code** that Tailbee prints in its log, so only someone with access to the
 host can claim a fresh instance:
 
 ```sh
-docker logs koozle 2>&1 | grep setup_code
+docker logs tailbee 2>&1 | grep setup_code
 ```
 
-(Or skip the setup page entirely: add `-e KOOZLE_ADMIN_PASSWORD=…` and sign in as `admin`.)
+(Or skip the setup page entirely: add `-e TAILBEE_ADMIN_PASSWORD=…` and sign in as `admin`.)
 Every container on the host appears within a second.
 
 No containers handy? Click **Try demo mode** on the welcome screen, or start it directly:
 
 ```sh
-docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
-  -e KOOZLE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/koozle:latest   # sign in as admin
+docker run --rm -p 7070:7070 -e TAILBEE_DEMO=true -e TAILBEE_DOCKER=false \
+  -e TAILBEE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/tailbee:latest   # sign in as admin
 ```
 
 Demo mode simulates a five-service shop (gateway, api, worker, db, cache) with realistic
@@ -44,14 +44,14 @@ cascades into a worker crash loop, a buggy API release that is rolled back, a wo
 leak ending in an OOM kill, and a cache that hits its memory limit.
 
 > The image is not published to GHCR yet — until it is, build it locally with
-> `make docker` (tag `koozle:latest`) or run the binary directly (below).
+> `make docker` (tag `tailbee:latest`) or run the binary directly (below).
 
 ### Without Docker
 
 ```sh
-make build            # builds the UI and bin/koozle (needs Go 1.26+ and Node 22+)
-./bin/koozle          # http://localhost:7070, data in ./data
-KOOZLE_DEMO=1 ./bin/koozle
+make build            # builds the UI and bin/tailbee (needs Go 1.26+ and Node 22+)
+./bin/tailbee          # http://localhost:7070, data in ./data
+TAILBEE_DEMO=1 ./bin/tailbee
 ```
 
 ### Compose
@@ -110,7 +110,7 @@ to see what appeared, grew, shrank or disappeared.
 
 ![Patterns](docs/screenshots/patterns-dark.png)
 
-**Anomalies & incidents** — Koozle learns a baseline per container and pattern (robust EWMA
+**Anomalies & incidents** — Tailbee learns a baseline per container and pattern (robust EWMA
 with an hour-of-day profile) and flags error spikes, pattern surges, new error patterns,
 containers that go silent, restart loops, OOM kills and crashes. Anomalies close together in
 time are grouped into an incident with a severity, a title and a timeline that includes the
@@ -121,7 +121,7 @@ a day, a week or for good.
 
 **Alerts** — rules on any query (`count > N in 5m`, or `<` to catch silence) or on incidents
 above a severity, delivered to Slack, Discord, Telegram, email (SMTP) or a signed webhook
-(`X-Koozle-Signature: sha256=…` over the body). Rules have cooldowns and quiet hours
+(`X-Tailbee-Signature: sha256=…` over the body). Rules have cooldowns and quiet hours
 (critical alerts still go out). Alerts that fire together are grouped into one message, and
 every notification is kept in history with its delivery status. While you edit a rule, the
 builder replays the last seven days and shows when it would have fired.
@@ -130,9 +130,9 @@ builder replays the last seven days and shows when it would have fired.
 
 **Accounts and API tokens** — sign-in is on by default. Admins manage alerts, demo mode and
 users; viewers get read-only access (and can save searches). Each user can create API tokens
-(`Authorization: Bearer kzl_…`) for scripts and for Prometheus to scrape `/metrics`, and can
+(`Authorization: Bearer tbee_…`) for scripts and for Prometheus to scrape `/metrics`, and can
 see and sign out their sessions. Behind Authelia, Authentik or oauth2-proxy, set
-`KOOZLE_AUTH=proxy` to trust the proxy's user header instead. See [Security](#security).
+`TAILBEE_AUTH=proxy` to trust the proxy's user header instead. See [Security](#security).
 
 **Keyboard first** — <kbd>Ctrl/⌘ K</kbd> command palette, <kbd>/</kbd> search, <kbd>g o</kbd>
 overview, <kbd>g l</kbd> live logs, <kbd>g e</kbd> explore, <kbd>g p</kbd> patterns,
@@ -143,65 +143,65 @@ manual toggle.
 ## Configuration
 
 Everything has a default. Settings come from environment variables, optionally a YAML file
-(`KOOZLE_CONFIG`, or `./config.yaml`); environment variables win. See
+(`TAILBEE_CONFIG`, or `./config.yaml`); environment variables win. See
 [`config.example.yaml`](config.example.yaml).
 
 | Variable | Default | |
 | --- | --- | --- |
-| `KOOZLE_ADDR` | `:7070` | listen address |
-| `KOOZLE_DATA_DIR` | `./data` (`/data` in the image) | storage directory |
-| `KOOZLE_RETENTION` | `7d` | maximum age |
-| `KOOZLE_RETENTION_SIZE` | `5GB` | maximum disk usage (oldest days dropped first) |
-| `KOOZLE_DOCKER` | `true` | Docker discovery |
-| `KOOZLE_DOCKER_HOST` | `DOCKER_HOST` or local socket | daemon endpoint |
-| `KOOZLE_DOCKER_BACKFILL` | `500` | lines read from a container's existing log the first time it is seen |
-| `KOOZLE_DOCKER_IGNORE_LABEL` | `koozle.ignore` | containers with this label are skipped |
-| `KOOZLE_DEMO` | `false` | start demo mode |
-| `KOOZLE_DEMO_PERIOD` / `KOOZLE_DEMO_BACKFILL` | `10m` / `1h` | incident cycle and generated history |
-| `KOOZLE_SANDBOX` | `false` | public demo: shared admin account on the sign-in page, no alert deliveries, account changes refused, visitors' changes reset every `KOOZLE_SANDBOX_RESET` (`24h`); see [`deploy/huggingface`](deploy/huggingface) |
-| `KOOZLE_PUBLIC_URL` | the listen address | base URL for links in alert notifications |
-| `KOOZLE_AUTH` | `local` | `local` (accounts), `proxy` (trusted reverse-proxy header) or `none` |
-| `KOOZLE_ADMIN_USER` / `KOOZLE_ADMIN_PASSWORD` | `admin` / unset | create this admin on first start instead of using the setup page |
-| `KOOZLE_SETUP_CODE` | random | fix the one-time setup code (automation) |
-| `KOOZLE_SESSION_TTL` | `30d` | session lifetime (extended while in use) |
-| `KOOZLE_METRICS_PUBLIC` | `false` | serve `/metrics` without a token |
-| `KOOZLE_TRUSTED_PROXIES` | `127.0.0.1,::1` | addresses whose `X-Forwarded-For`/`-Proto` (and proxy user header) are trusted |
-| `KOOZLE_AUTH_PROXY_HEADER` / `_DEFAULT_ROLE` / `_ADMINS` | `Remote-User` / `viewer` / none | proxy mode: user header, role for new users, usernames that are always admins |
-| `KOOZLE_SECURE_COOKIE` | `false` | always mark the session cookie `Secure` (it is already for HTTPS requests) |
-| `KOOZLE_SECRET_KEY` | generated `secret.key` | key that encrypts alert channel credentials at rest |
-| `KOOZLE_LOG_LEVEL` / `KOOZLE_LOG_FORMAT` | `info` / `text` | Koozle's own logs (`json` for structured) |
-| `KOOZLE_PPROF` | unset | `1` exposes `/debug/pprof` |
+| `TAILBEE_ADDR` | `:7070` | listen address |
+| `TAILBEE_DATA_DIR` | `./data` (`/data` in the image) | storage directory |
+| `TAILBEE_RETENTION` | `7d` | maximum age |
+| `TAILBEE_RETENTION_SIZE` | `5GB` | maximum disk usage (oldest days dropped first) |
+| `TAILBEE_DOCKER` | `true` | Docker discovery |
+| `TAILBEE_DOCKER_HOST` | `DOCKER_HOST` or local socket | daemon endpoint |
+| `TAILBEE_DOCKER_BACKFILL` | `500` | lines read from a container's existing log the first time it is seen |
+| `TAILBEE_DOCKER_IGNORE_LABEL` | `tailbee.ignore` | containers with this label are skipped |
+| `TAILBEE_DEMO` | `false` | start demo mode |
+| `TAILBEE_DEMO_PERIOD` / `TAILBEE_DEMO_BACKFILL` | `10m` / `1h` | incident cycle and generated history |
+| `TAILBEE_SANDBOX` | `false` | public demo: shared admin account on the sign-in page, no alert deliveries, account changes refused, visitors' changes reset every `TAILBEE_SANDBOX_RESET` (`24h`); see [`deploy/huggingface`](deploy/huggingface) |
+| `TAILBEE_PUBLIC_URL` | the listen address | base URL for links in alert notifications |
+| `TAILBEE_AUTH` | `local` | `local` (accounts), `proxy` (trusted reverse-proxy header) or `none` |
+| `TAILBEE_ADMIN_USER` / `TAILBEE_ADMIN_PASSWORD` | `admin` / unset | create this admin on first start instead of using the setup page |
+| `TAILBEE_SETUP_CODE` | random | fix the one-time setup code (automation) |
+| `TAILBEE_SESSION_TTL` | `30d` | session lifetime (extended while in use) |
+| `TAILBEE_METRICS_PUBLIC` | `false` | serve `/metrics` without a token |
+| `TAILBEE_TRUSTED_PROXIES` | `127.0.0.1,::1` | addresses whose `X-Forwarded-For`/`-Proto` (and proxy user header) are trusted |
+| `TAILBEE_AUTH_PROXY_HEADER` / `_DEFAULT_ROLE` / `_ADMINS` | `Remote-User` / `viewer` / none | proxy mode: user header, role for new users, usernames that are always admins |
+| `TAILBEE_SECURE_COOKIE` | `false` | always mark the session cookie `Secure` (it is already for HTTPS requests) |
+| `TAILBEE_SECRET_KEY` | generated `secret.key` | key that encrypts alert channel credentials at rest |
+| `TAILBEE_LOG_LEVEL` / `TAILBEE_LOG_FORMAT` | `info` / `text` | Tailbee's own logs (`json` for structured) |
+| `TAILBEE_PPROF` | unset | `1` exposes `/debug/pprof` |
 
 Per-container retention rules (`retention.rules`) are YAML-only.
 
 ### Security
 
-* The image runs as root by default because the Docker socket is root-owned. Koozle only
+* The image runs as root by default because the Docker socket is root-owned. Tailbee only
   makes read calls. To run unprivileged:
   `--user 65532 --group-add $(stat -c %g /var/run/docker.sock)`.
 * `:ro` on a socket mount does **not** make the Docker API read-only; use a socket proxy
   (for example `tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`) and point
-  `KOOZLE_DOCKER_HOST` at it if you need that guarantee.
+  `TAILBEE_DOCKER_HOST` at it if you need that guarantee.
 * **Sign-in** is required for the API, the live streams and `/metrics`. Only `/healthz` and
   the UI's static files are public.
   * Passwords are hashed with argon2id (minimum 10 characters, no composition rules).
   * Sessions are random 256-bit tokens in an `HttpOnly`, `SameSite=Lax` cookie (`Secure`
     over HTTPS). Only their SHA-256 is stored, and they slide for 30 days.
-  * State-changing requests made with the cookie must come from Koozle's own pages
+  * State-changing requests made with the cookie must come from Tailbee's own pages
     (Fetch Metadata / `Origin` check).
   * Failed sign-ins are slowed down per client address, with exponential delays after five
-    failures. Behind a reverse proxy, list it in `KOOZLE_TRUSTED_PROXIES` so the real
+    failures. Behind a reverse proxy, list it in `TAILBEE_TRUSTED_PROXIES` so the real
     client address is used.
-* **Locked out?** Run `docker exec koozle /koozle reset-password admin`. It prints a new
+* **Locked out?** Run `docker exec tailbee /tailbee reset-password admin`. It prints a new
   password, re-enables the account as admin and signs it out everywhere.
 * **Alert channel credentials** (webhook URLs, bot tokens, SMTP passwords) are encrypted
   with AES-256-GCM, and the API never returns them.
-  * The key comes from `KOOZLE_SECRET_KEY`, or from `secret.key` (mode 0600) generated in
+  * The key comes from `TAILBEE_SECRET_KEY`, or from `secret.key` (mode 0600) generated in
     the data directory.
   * Set the env var to keep the key out of the data volume and its backups. If the key is
     lost, the channels must be re-entered.
-* `KOOZLE_AUTH=none` turns authentication off entirely, for use behind another gateway.
-  Koozle logs a warning at startup when it is set.
+* `TAILBEE_AUTH=none` turns authentication off entirely, for use behind another gateway.
+  Tailbee logs a warning at startup when it is set.
 
 ## Architecture
 
@@ -251,7 +251,7 @@ cd web && npm run dev        # UI with hot reload on :5173 (proxies /api)
 make test                    # go vet + go test + tsc + vitest
 make test-integration        # Docker discovery against a real daemon
 make e2e                     # Playwright flows against the built binary
-KOOZLE_PERF=1 npx playwright test perf   # (in web/) 100k-line scroll benchmark
+TAILBEE_PERF=1 npx playwright test perf   # (in web/) 100k-line scroll benchmark
 make loadtest                # ingest throughput, CPU, memory and search latency
 go run ./scripts/loadtest -history 168h -lines 5000000   # 7-day search benchmark
 make openapi                 # after changing API handlers

@@ -2,7 +2,7 @@
 
 import { Children, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
 
-const STORE = "koozle-docs-tabs:";
+const STORE = "tailbee-docs-tabs:";
 
 /**
  * Tabs for MDX: <Tabs items={["Docker", "Compose"]}><Tab>…</Tab><Tab>…</Tab></Tabs>.

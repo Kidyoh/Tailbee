@@ -2,7 +2,7 @@ export const metadata = { title: "Alerts", description: "Alert rules, channels, 
 
 # Alerts
 
-Rules decide **when**; channels decide **where**. Koozle evaluates query rules every 30 seconds, sends incident rules the moment an incident opens or escalates, and keeps every notification in a history with its delivery status.
+Rules decide **when**; channels decide **where**. Tailbee evaluates query rules every 30 seconds, sends incident rules the moment an incident opens or escalates, and keeps every notification in a history with its delivery status.
 
 <Screenshot src="/screenshots/alerts-builder-light.png" alt="The alert rule builder replaying the last seven days" caption="While you edit a rule, the builder replays the last seven days and shows when it would have fired." />
 
@@ -20,7 +20,7 @@ Count the lines matching any [query](/docs/search) over a window and compare wit
 | **Window** | the time the count covers; at least 1 minute (e.g. 5 minutes) |
 | **Severity** | what the notification says: low, medium (default), high or critical |
 
-Use `<` to catch silence: `container:worker "job completed"` fewer than 1 in 15 minutes. When a firing rule drops back under its threshold, Koozle sends a **recovered** notification.
+Use `<` to catch silence: `container:worker "job completed"` fewer than 1 in 15 minutes. When a firing rule drops back under its threshold, Tailbee sends a **recovered** notification.
 
 </Tab>
 <Tab>
@@ -56,7 +56,7 @@ Secret values are encrypted at rest with AES-256-GCM and never returned by the A
 
 ## Webhooks
 
-A webhook channel POSTs the alert as JSON with `Content-Type: application/json` and `User-Agent: Koozle-Alerts/1`:
+A webhook channel POSTs the alert as JSON with `Content-Type: application/json` and `User-Agent: Tailbee-Alerts/1`:
 
 ```json title="POST https://your-endpoint.example.com"
 {
@@ -75,14 +75,14 @@ A webhook channel POSTs the alert as JSON with `Content-Type: application/json` 
 | --- | --- |
 | `status` | `firing`, `resolved` or `test` |
 | `severity` | `low`, `medium`, `high` or `critical` |
-| `url` | a link into Koozle; set [`KOOZLE_PUBLIC_URL`](/docs/configuration) so it points somewhere reachable |
+| `url` | a link into Tailbee; set [`TAILBEE_PUBLIC_URL`](/docs/configuration) so it points somewhere reachable |
 | `value` | the count that fired a query rule |
 | `rule` | the rule's name (query rules) |
 | `incidentId` | the incident (incident rules) |
 
 ### Verifying the signature
 
-With a **secret** set, Koozle adds `X-Koozle-Signature: sha256=<hex>`: an HMAC-SHA256 of the raw body with the secret as key. Compute it over the bytes you received, before parsing the JSON, and compare in constant time.
+With a **secret** set, Tailbee adds `X-Tailbee-Signature: sha256=<hex>`: an HMAC-SHA256 of the raw body with the secret as key. Compute it over the bytes you received, before parsing the JSON, and compare in constant time.
 
 <WebhookVerifier />
 

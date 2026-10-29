@@ -16,7 +16,7 @@ export function Alerts() {
           <br /> good timing.
         </h2>
         <p className="mt-5 max-w-md text-[16px] leading-relaxed text-muted">
-          Koozle waits for a real change against a learned baseline, groups what belongs together, and sends one message with the answer already in it.
+          Tailbee waits for a real change against a learned baseline, groups what belongs together, and sends one message with the answer already in it.
         </p>
         <ul className="mt-7 flex flex-col gap-3.5">
           {POINTS.map(({ Icon, text }) => (

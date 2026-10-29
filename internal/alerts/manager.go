@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
 )
 
 // Store is the persistence the manager needs.
@@ -301,7 +301,7 @@ func (m *Manager) flushChannel(id int64) {
 // SendTest delivers a test message to a channel immediately.
 func (m *Manager) SendTest(ctx context.Context, c storage.Channel) error {
 	return m.sender.Send(ctx, c, Message{
-		Title: "Test notification from Koozle", Status: "test", Severity: storage.SeverityLow, TS: m.now(), URL: m.baseURL,
+		Title: "Test notification from Tailbee", Status: "test", Severity: storage.SeverityLow, TS: m.now(), URL: m.baseURL,
 		Body: fmt.Sprintf("If you can read this, the %s channel “%s” works.", c.Type, c.Name),
 	})
 }

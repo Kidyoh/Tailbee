@@ -228,7 +228,7 @@ test.describe("accounts", () => {
     await page.getByPlaceholder(/prometheus/).fill("e2e scraper");
     await page.getByRole("button", { name: "Create token" }).click();
     const token = (await page.getByTestId("new-token").innerText()).trim();
-    expect(token).toMatch(/^kzl_/);
+    expect(token).toMatch(/^tbee_/);
     const anon = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
     expect((await anon.get(DEMO + "/metrics")).status()).toBe(401);
     expect((await anon.get(DEMO + "/metrics", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
@@ -241,7 +241,7 @@ test.describe("empty instance", () => {
 
   test("first-run setup, then connect Docker or start demo mode", async ({ page }) => {
     await page.goto(EMPTY + "/");
-    await expect(page.getByRole("heading", { name: "Welcome to Koozle" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome to Tailbee" })).toBeVisible();
     await page.getByLabel("Setup code").fill("wrong-wrong");
     await page.getByLabel("Password", { exact: true }).fill("first-admin-password");
     await page.getByLabel("Confirm password").fill("first-admin-password");
@@ -249,7 +249,7 @@ test.describe("empty instance", () => {
     await expect(page.getByRole("alert")).toContainText("setup code is not right");
     await page.getByLabel("Setup code").fill("e2ese-tupcd");
     await page.getByRole("button", { name: "Create admin account" }).click();
-    await expect(page.getByRole("heading", { name: "Connect Koozle to Docker" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect Tailbee to Docker" })).toBeVisible();
     await expect(page.getByText("/var/run/docker.sock:/var/run/docker.sock:ro")).toBeVisible();
     await page.getByRole("button", { name: "Try demo mode" }).click();
     await expect(page.getByRole("button", { name: /^Demo/ })).toBeVisible();

@@ -1,20 +1,20 @@
 #!/bin/sh
-# Koozle installer: downloads the latest release for this machine, verifies its SHA-256
+# Tailbee installer: downloads the latest release for this machine, verifies its SHA-256
 # checksum and installs the binary.
 #
-#   curl -fsSL https://koozle.dev/install.sh | sh
+#   curl -fsSL https://tailbee.uk/install.sh | sh
 #
 # Options (environment variables):
-#   KOOZLE_VERSION       install this version instead of the latest (e.g. 1.2.3)
-#   KOOZLE_INSTALL_DIR   where to put the binary (default /usr/local/bin, or ~/.local/bin
+#   TAILBEE_VERSION       install this version instead of the latest (e.g. 1.2.3)
+#   TAILBEE_INSTALL_DIR   where to put the binary (default /usr/local/bin, or ~/.local/bin
 #                        when that is not writable)
-#   KOOZLE_RELEASES_URL  release mirror (default https://releases.koozle.dev)
+#   TAILBEE_RELEASES_URL  release mirror (default https://releases.tailbee.uk)
 set -eu
 
-RELEASES_URL="${KOOZLE_RELEASES_URL:-https://releases.koozle.dev}"
+RELEASES_URL="${TAILBEE_RELEASES_URL:-https://releases.tailbee.uk}"
 RELEASES_URL="${RELEASES_URL%/}"
 
-say() { printf '\033[1;35mkoozle\033[0m %s\n' "$*"; }
+say() { printf '\033[1;35mtailbee\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror\033[0m %s\n' "$*" >&2; exit 1; }
 
 fetch() {
@@ -37,13 +37,13 @@ esac
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-version="${KOOZLE_VERSION:-}"
+version="${TAILBEE_VERSION:-}"
 if [ -z "$version" ]; then
   fetch "$RELEASES_URL/latest.txt" "$tmp/latest.txt" || die "cannot reach $RELEASES_URL"
   version="$(tr -d ' \r\n' <"$tmp/latest.txt")"
 fi
 version="${version#v}"
-file="koozle_${version}_${os}_${arch}.tar.gz"
+file="tailbee_${version}_${os}_${arch}.tar.gz"
 say "installing v$version for $os/$arch"
 
 fetch "$RELEASES_URL/v$version/$file" "$tmp/$file" || die "download failed: $RELEASES_URL/v$version/$file"
@@ -57,21 +57,21 @@ else got="$(shasum -a 256 "$tmp/$file" | cut -d' ' -f1)"; fi
 say "checksum verified"
 
 tar -xzf "$tmp/$file" -C "$tmp"
-dir="${KOOZLE_INSTALL_DIR:-}"
+dir="${TAILBEE_INSTALL_DIR:-}"
 if [ -z "$dir" ]; then
   if [ -w /usr/local/bin ]; then dir=/usr/local/bin; else dir="$HOME/.local/bin"; fi
 fi
 mkdir -p "$dir"
-install -m 0755 "$tmp/koozle_${version}_${os}_${arch}/koozle" "$dir/koozle" 2>/dev/null ||
-  cp "$tmp/koozle_${version}_${os}_${arch}/koozle" "$dir/koozle"
-chmod 0755 "$dir/koozle"
+install -m 0755 "$tmp/tailbee_${version}_${os}_${arch}/tailbee" "$dir/tailbee" 2>/dev/null ||
+  cp "$tmp/tailbee_${version}_${os}_${arch}/tailbee" "$dir/tailbee"
+chmod 0755 "$dir/tailbee"
 
-say "installed $dir/koozle"
+say "installed $dir/tailbee"
 case ":$PATH:" in *":$dir:"*) ;; *) say "add $dir to your PATH" ;; esac
 cat <<MSG
 
-  Start it:     koozle                    (UI on http://localhost:7070)
-  Try the demo: KOOZLE_DEMO=1 koozle
+  Start it:     tailbee                    (UI on http://localhost:7070)
+  Try the demo: TAILBEE_DEMO=1 tailbee
   First visit:  the one-time setup code is printed in the output.
 
 MSG

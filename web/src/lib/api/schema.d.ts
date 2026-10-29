@@ -364,7 +364,7 @@ export interface paths {
         /** Your API tokens */
         get: operations["listTokens"];
         put?: never;
-        /** Create an API token (Authorization: Bearer kzl_…); it acts with your role */
+        /** Create an API token (Authorization: Bearer tbee_…); it acts with your role */
         post: operations["createToken"];
         delete?: never;
         options?: never;

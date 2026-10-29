@@ -2,7 +2,7 @@ export const metadata = { title: "Upgrading & uninstalling", alternates: { canon
 
 # Upgrading & uninstalling
 
-Everything Koozle keeps lives in its data directory (`/data` in the image), so upgrading is replacing the binary or the container and keeping that directory.
+Everything Tailbee keeps lives in its data directory (`/data` in the image), so upgrading is replacing the binary or the container and keeping that directory.
 
 ## Upgrade
 
@@ -10,47 +10,47 @@ Everything Koozle keeps lives in its data directory (`/data` in the image), so u
 <Tab>
 
 ```sh
-docker pull ghcr.io/kidyoh/koozle:latest
-docker rm -f koozle
-docker run -d --name koozle -p 7070:7070 \
+docker pull ghcr.io/kidyoh/tailbee:latest
+docker rm -f tailbee
+docker run -d --name tailbee -p 7070:7070 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v koozle-data:/data \
-  ghcr.io/kidyoh/koozle:latest
+  -v tailbee-data:/data \
+  ghcr.io/kidyoh/tailbee:latest
 ```
 
-Use the same `-e` settings as before. The `koozle-data` volume carries your logs, accounts, alert rules and `secret.key` across.
+Use the same `-e` settings as before. The `tailbee-data` volume carries your logs, accounts, alert rules and `secret.key` across.
 
 </Tab>
 <Tab>
 
 ```sh
-docker compose pull koozle
-docker compose up -d koozle
+docker compose pull tailbee
+docker compose up -d tailbee
 ```
 
 </Tab>
 <Tab>
 
-Run the installer again; it replaces the binary in place. Then restart Koozle.
+Run the installer again; it replaces the binary in place. Then restart Tailbee.
 
 ```sh
-curl -fsSL https://koozle.dev/install.sh | sh
+curl -fsSL https://tailbee.uk/install.sh | sh
 ```
 
 </Tab>
 </Tabs>
 
-Database changes are applied automatically on start. Readers resume from their checkpoints, so lines logged while Koozle was down are read from Docker's log buffer when it comes back (as long as Docker still has them).
+Database changes are applied automatically on start. Readers resume from their checkpoints, so lines logged while Tailbee was down are read from Docker's log buffer when it comes back (as long as Docker still has them).
 
 <Callout type="tip" title="Pin a version">
-  For predictable upgrades, use a version tag (`ghcr.io/kidyoh/koozle:1.2`) instead of `latest`, and `KOOZLE_VERSION=1.2.3` with the installer.
+  For predictable upgrades, use a version tag (`ghcr.io/kidyoh/tailbee:1.2`) instead of `latest`, and `TAILBEE_VERSION=1.2.3` with the installer.
 </Callout>
 
 ## Check the version
 
 ```sh
-docker exec koozle /koozle version
-curl -s localhost:7070/api/v1/info -H "Authorization: Bearer $KOOZLE_TOKEN"
+docker exec tailbee /tailbee version
+curl -s localhost:7070/api/v1/info -H "Authorization: Bearer $TAILBEE_TOKEN"
 ```
 
 ## Uninstall
@@ -60,8 +60,8 @@ curl -s localhost:7070/api/v1/info -H "Authorization: Bearer $KOOZLE_TOKEN"
 </Callout>
 
 ```sh
-docker rm -f koozle
-docker volume rm koozle-data
+docker rm -f tailbee
+docker volume rm tailbee-data
 ```
 
-For the binary, delete it (`/usr/local/bin/koozle` or `~/.local/bin/koozle`) and its data directory (`./data` unless you set `KOOZLE_DATA_DIR`).
+For the binary, delete it (`/usr/local/bin/tailbee` or `~/.local/bin/tailbee`) and its data directory (`./data` unless you set `TAILBEE_DATA_DIR`).

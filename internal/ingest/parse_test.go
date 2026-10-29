@@ -3,7 +3,7 @@ package ingest
 import (
 	"testing"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 func TestStripANSI(t *testing.T) {

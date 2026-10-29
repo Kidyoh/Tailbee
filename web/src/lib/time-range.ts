@@ -58,7 +58,7 @@ export const useTimeRange = create<TimeRangeState>()(
         if (prev) set({ range: prev, history: h.slice(0, -1) });
       },
     }),
-    { name: "koozle-time-range", partialize: (s) => ({ range: s.range }) },
+    { name: "tailbee-time-range", partialize: (s) => ({ range: s.range }) },
   ),
 );
 

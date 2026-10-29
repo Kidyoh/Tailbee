@@ -15,7 +15,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
       <aside className="relative hidden overflow-hidden border-r border-border bg-surface-1 lg:flex lg:flex-col lg:justify-between lg:p-10" aria-hidden>
         <div className="flex items-center gap-2.5">
           <Logo className="size-7" />
-          <span className="text-lg font-semibold tracking-tight">Koozle</span>
+          <span className="text-lg font-semibold tracking-tight">Tailbee</span>
         </div>
         <svg viewBox="-260 -240 520 480" className="absolute inset-0 m-auto h-[min(80vh,640px)] w-auto opacity-90">
           {CELLS.map(({ i, p, ring }) => (
@@ -34,7 +34,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
         <div className="w-full max-w-sm animate-fade-in">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <Logo className="size-7" />
-            <span className="text-lg font-semibold tracking-tight">Koozle</span>
+            <span className="text-lg font-semibold tracking-tight">Tailbee</span>
           </div>
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           <p className="mt-1 text-sm text-fg-muted">{subtitle}</p>

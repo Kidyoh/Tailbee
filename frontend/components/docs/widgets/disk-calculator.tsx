@@ -53,7 +53,7 @@ export function DiskCalculator() {
           <p className="text-[12.5px] text-muted">The cap holds about</p>
           <p className="text-[22px] font-semibold tracking-tight text-ink">{capDays >= 1 ? `${capDays.toFixed(capDays < 10 ? 1 : 0)} days` : `${(capDays * 24).toFixed(1)} hours`}</p>
           <p className="font-mono text-[12px] text-muted">
-            KOOZLE_RETENTION={days}d KOOZLE_RETENTION_SIZE={cap}GB
+            TAILBEE_RETENTION={days}d TAILBEE_RETENTION_SIZE={cap}GB
           </p>
         </div>
       </div>

@@ -21,9 +21,9 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/secrets"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/secrets"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 const shardPrefix = "logs-"

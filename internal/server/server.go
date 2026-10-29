@@ -15,9 +15,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/web"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/web"
 )
 
 // New returns the root handler.
@@ -32,7 +32,7 @@ func New(deps api.Deps) http.Handler {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = io.WriteString(w, "ok\n")
 	})
-	if os.Getenv("KOOZLE_PPROF") == "1" {
+	if os.Getenv("TAILBEE_PPROF") == "1" {
 		// Opt-in profiling endpoints for diagnosing performance.
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)

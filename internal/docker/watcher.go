@@ -15,11 +15,11 @@ import (
 	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/client"
 
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // Options configure the watcher.
@@ -29,7 +29,7 @@ type Options struct {
 	Backfill int
 	// IgnoreLabel excludes containers carrying this label (set to "false" to keep them).
 	IgnoreLabel string
-	// SelfID, when set, is the ID prefix of the container Koozle itself runs in; its logs are
+	// SelfID, when set, is the ID prefix of the container Tailbee itself runs in; its logs are
 	// skipped to avoid a feedback loop. Docker sets the hostname to the short container ID.
 	SelfID string
 }

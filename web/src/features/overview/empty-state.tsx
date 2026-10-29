@@ -27,10 +27,10 @@ function CommandBlock({ command }: { command: string }) {
   );
 }
 
-const RUN_WITH_SOCKET = `docker run -d --name koozle -p 7070:7070 \\
+const RUN_WITH_SOCKET = `docker run -d --name tailbee -p 7070:7070 \\
   -v /var/run/docker.sock:/var/run/docker.sock:ro \\
-  -v koozle-data:/data \\
-  ghcr.io/kidyoh/koozle:latest`;
+  -v tailbee-data:/data \\
+  ghcr.io/kidyoh/tailbee:latest`;
 
 const HELLO = `docker run -d --name hello alpine sh -c \\
   'while true; do echo "INFO hello from $(hostname)"; sleep 1; done'`;
@@ -50,9 +50,9 @@ export function EmptyState() {
       </div>
       {noDocker ? (
         <>
-          <h2 className="mt-4 text-xl font-semibold tracking-tight">Connect Koozle to Docker</h2>
+          <h2 className="mt-4 text-xl font-semibold tracking-tight">Connect Tailbee to Docker</h2>
           <p className="mt-1 text-sm text-fg-muted">
-            Koozle reads logs through the Docker socket. {docker ? "It can't reach the daemon right now." : "Docker discovery is turned off."} Mount the socket read-only
+            Tailbee reads logs through the Docker socket. {docker ? "It can't reach the daemon right now." : "Docker discovery is turned off."} Mount the socket read-only
             and restart:
           </p>
           <CommandBlock command={RUN_WITH_SOCKET} />
@@ -61,7 +61,7 @@ export function EmptyState() {
       ) : (
         <>
           <h2 className="mt-4 text-xl font-semibold tracking-tight">No containers running{docker.host ? ` on ${docker.host}` : ""}</h2>
-          <p className="mt-1 text-sm text-fg-muted">Koozle is connected and watching. Start any container and its logs will stream in here within a second — for example:</p>
+          <p className="mt-1 text-sm text-fg-muted">Tailbee is connected and watching. Start any container and its logs will stream in here within a second — for example:</p>
           <CommandBlock command={HELLO} />
         </>
       )}

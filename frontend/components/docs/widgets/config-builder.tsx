@@ -49,30 +49,30 @@ export function ConfigBuilder() {
 
   const env = useMemo(() => {
     const e: [string, string][] = [];
-    if (age !== "7d") e.push(["KOOZLE_RETENTION", age]);
-    if (size !== "5GB") e.push(["KOOZLE_RETENTION_SIZE", size]);
-    if (publicUrl) e.push(["KOOZLE_PUBLIC_URL", publicUrl]);
-    if (auth !== "local") e.push(["KOOZLE_AUTH", auth]);
-    if (auth === "local" && adminPw) e.push(["KOOZLE_ADMIN_PASSWORD", adminPw]);
+    if (age !== "7d") e.push(["TAILBEE_RETENTION", age]);
+    if (size !== "5GB") e.push(["TAILBEE_RETENTION_SIZE", size]);
+    if (publicUrl) e.push(["TAILBEE_PUBLIC_URL", publicUrl]);
+    if (auth !== "local") e.push(["TAILBEE_AUTH", auth]);
+    if (auth === "local" && adminPw) e.push(["TAILBEE_ADMIN_PASSWORD", adminPw]);
     if (auth === "proxy") {
-      e.push(["KOOZLE_TRUSTED_PROXIES", proxies]);
-      if (admins) e.push(["KOOZLE_AUTH_PROXY_ADMINS", admins]);
+      e.push(["TAILBEE_TRUSTED_PROXIES", proxies]);
+      if (admins) e.push(["TAILBEE_AUTH_PROXY_ADMINS", admins]);
     }
-    if (secret) e.push(["KOOZLE_SECRET_KEY", secret]);
-    if (demo) e.push(["KOOZLE_DEMO", "true"]);
-    if (metricsPublic) e.push(["KOOZLE_METRICS_PUBLIC", "true"]);
-    if (json) e.push(["KOOZLE_LOG_FORMAT", "json"]);
+    if (secret) e.push(["TAILBEE_SECRET_KEY", secret]);
+    if (demo) e.push(["TAILBEE_DEMO", "true"]);
+    if (metricsPublic) e.push(["TAILBEE_METRICS_PUBLIC", "true"]);
+    if (json) e.push(["TAILBEE_LOG_FORMAT", "json"]);
     return e;
   }, [age, size, publicUrl, auth, adminPw, proxies, admins, secret, demo, metricsPublic, json]);
 
   const text = useMemo(() => {
-    const img = "ghcr.io/kidyoh/koozle:latest";
+    const img = "ghcr.io/kidyoh/tailbee:latest";
     if (out === "run") {
       return [
-        `docker run -d --name koozle --restart unless-stopped \\`,
+        `docker run -d --name tailbee --restart unless-stopped \\`,
         `  -p ${port}:7070 \\`,
         `  -v /var/run/docker.sock:/var/run/docker.sock:ro \\`,
-        `  -v koozle-data:/data \\`,
+        `  -v tailbee-data:/data \\`,
         ...env.map(([k, v]) => `  -e ${k}=${/[\s"'$`\\]/.test(v) ? `'${v}'` : v} \\`),
         `  ${img}`,
       ].join("\n");
@@ -81,18 +81,18 @@ export function ConfigBuilder() {
     if (out === "compose") {
       return [
         "services:",
-        "  koozle:",
+        "  tailbee:",
         `    image: ${img}`,
         "    restart: unless-stopped",
         `    ports: ["${port}:7070"]`,
         "    volumes:",
         "      - /var/run/docker.sock:/var/run/docker.sock:ro",
-        "      - koozle-data:/data",
+        "      - tailbee-data:/data",
         ...(env.length ? ["    environment:", ...env.map(([k, v]) => `      ${k}: ${/^[\w./:-]+$/.test(v) && !/^(true|false|\d+)$/.test(v) ? v : JSON.stringify(v)}`)] : []),
         "    labels:",
-        '      koozle.ignore: "true"',
+        '      tailbee.ignore: "true"',
         "volumes:",
-        "  koozle-data:",
+        "  tailbee-data:",
       ].join("\n");
     }
     const y: string[] = [`addr: ":7070"`];
@@ -155,9 +155,9 @@ export function ConfigBuilder() {
               ))}
             </div>
             <p className="mt-1.5 text-[12px] text-muted">
-              {auth === "local" && "Accounts stored in Koozle. Leave the password empty to claim the instance with the setup code from its log."}
+              {auth === "local" && "Accounts stored in Tailbee. Leave the password empty to claim the instance with the setup code from its log."}
               {auth === "proxy" && "Authelia, Authentik or oauth2-proxy signs users in and passes Remote-User."}
-              {auth === "none" && "No sign-in at all. Only behind another gateway: anyone who reaches the port can use Koozle."}
+              {auth === "none" && "No sign-in at all. Only behind another gateway: anyone who reaches the port can use Tailbee."}
             </p>
           </div>
           {auth === "local" && (
@@ -193,7 +193,7 @@ export function ConfigBuilder() {
               [
                 [demo, setDemo, "Demo mode", "simulated services with an incident every 10 minutes"],
                 [metricsPublic, setMetricsPublic, "Public /metrics", "Prometheus can scrape without a token"],
-                [json, setJson, "JSON logs", "Koozle's own logs as JSON"],
+                [json, setJson, "JSON logs", "Tailbee's own logs as JSON"],
               ] as const
             ).map(([v, set, l, h]) => (
               <label key={l} className="flex cursor-pointer items-center gap-2.5 text-[13.5px]">

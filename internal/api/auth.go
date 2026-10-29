@@ -9,10 +9,10 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/sandbox"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/sandbox"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 // UserView is an account as shown to clients.
@@ -97,7 +97,7 @@ func principal(ctx context.Context) (*auth.Principal, error) {
 // localAccount refuses actions that need a stored account (not "none" mode).
 func localAccount(p *auth.Principal) error {
 	if p.UserID == 0 {
-		return huma.Error400BadRequest("authentication is disabled (KOOZLE_AUTH=none); there is no account to manage")
+		return huma.Error400BadRequest("authentication is disabled (TAILBEE_AUTH=none); there is no account to manage")
 	}
 	return nil
 }
@@ -330,7 +330,7 @@ func (s *Server) registerAuth(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "createToken", Method: http.MethodPost, Path: "/api/v1/auth/tokens", Tags: []string{"auth"},
-		Summary: "Create an API token (Authorization: Bearer kzl_…); it acts with your role", DefaultStatus: http.StatusCreated,
+		Summary: "Create an API token (Authorization: Bearer tbee_…); it acts with your role", DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Name          string `json:"name" minLength:"1" maxLength:"100"`

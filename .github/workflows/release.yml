@@ -24,7 +24,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/koozle
+          images: ghcr.io/${{ github.repository_owner }}/tailbee
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -47,7 +47,7 @@ jobs:
   #
   # Repository settings needed:
   #   secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
-  #   variables: R2_BUCKET (e.g. koozle-releases), RELEASES_URL (e.g. https://releases.koozle.dev)
+  #   variables: R2_BUCKET (e.g. tailbee-releases), RELEASES_URL (e.g. https://releases.tailbee.uk)
   binaries:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')

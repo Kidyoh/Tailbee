@@ -5,8 +5,8 @@ export const metadata = { title: "Demo mode", description: "A simulated five-ser
 No containers handy, or want to see an incident without causing one? Demo mode simulates a small shop and plays out a realistic incident every ten minutes.
 
 ```sh
-docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
-  -e KOOZLE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/koozle:latest
+docker run --rm -p 7070:7070 -e TAILBEE_DEMO=true -e TAILBEE_DOCKER=false \
+  -e TAILBEE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/tailbee:latest
 ```
 
 Sign in as `admin` / `demo-password`. You can also start it from the welcome screen (**Try demo mode**) or toggle it later as an admin, alongside real containers.
@@ -18,12 +18,12 @@ Five services in a Compose project called `demo-shop`, with realistic mixed-form
 | Container | Image | Logs like |
 | --- | --- | --- |
 | `gateway` | `nginx` | combined access logs, upstream errors |
-| `api` | `koozle-demo/api` | JSON request logs, exceptions |
-| `worker` | `koozle-demo/worker` | logfmt job logs, panics |
+| `api` | `tailbee-demo/api` | JSON request logs, exceptions |
+| `worker` | `tailbee-demo/worker` | logfmt job logs, panics |
 | `db` | `postgres` | lock waits, checkpoints |
 | `cache` | `redis` | evictions, memory warnings |
 
-An hour of history is generated on start (`KOOZLE_DEMO_BACKFILL`), so the charts and baselines have data straight away.
+An hour of history is generated on start (`TAILBEE_DEMO_BACKFILL`), so the charts and baselines have data straight away.
 
 ## The incident schedule
 
@@ -42,9 +42,9 @@ Each ten-minute cycle is quiet for its first seven minutes and ten seconds, then
 
 | Setting | Default | |
 | --- | --- | --- |
-| `KOOZLE_DEMO` | `false` | start demo mode |
-| `KOOZLE_DEMO_PERIOD` | `10m` | length of one cycle; shorter periods compress the incident too |
-| `KOOZLE_DEMO_BACKFILL` | `1h` | history generated on start |
+| `TAILBEE_DEMO` | `false` | start demo mode |
+| `TAILBEE_DEMO_PERIOD` | `10m` | length of one cycle; shorter periods compress the incident too |
+| `TAILBEE_DEMO_BACKFILL` | `1h` | history generated on start |
 
 <Callout type="note">
   Demo containers are flagged as demo data in the UI. Stopping demo mode marks them as exited; their lines stay searchable until retention removes them.
@@ -52,34 +52,34 @@ Each ten-minute cycle is quiet for its first seven minutes and ten seconds, then
 
 ## Hosting a public demo
 
-To let anyone try Koozle without installing it, run demo mode as a **sandbox**:
+To let anyone try Tailbee without installing it, run demo mode as a **sandbox**:
 
 ```sh
 docker run -d -p 7070:7070 \
-  -e KOOZLE_SANDBOX=true -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
-  ghcr.io/kidyoh/koozle:latest
+  -e TAILBEE_SANDBOX=true -e TAILBEE_DEMO=true -e TAILBEE_DOCKER=false \
+  ghcr.io/kidyoh/tailbee:latest
 ```
 
-The sign-in page then offers **Enter the demo**, which signs visitors in to one shared admin account (`demo` / `koozle-demo` by default), so every page works. To keep it safe for everyone:
+The sign-in page then offers **Enter the demo**, which signs visitors in to one shared admin account (`demo` / `tailbee-demo` by default), so every page works. To keep it safe for everyone:
 
-- **No alert is ever sent.** Notifications are recorded in the history as not sent, and **Send test** says so; Koozle makes no outbound requests for visitors.
+- **No alert is ever sent.** Notifications are recorded in the history as not sent, and **Send test** says so; Tailbee makes no outbound requests for visitors.
 - **The shared account can't be broken:** its password can't be changed, accounts can't be added, edited or removed, other visitors' sessions can't be signed out, and demo mode can't be stopped.
 - **Each visitor sees only their own session**, not other visitors' devices or addresses.
-- **Visitors' changes are wiped** every `KOOZLE_SANDBOX_RESET` (24 hours by default): alert rules, channels, saved searches, API tokens and extra accounts go, and sample rules, channels and searches come back. A restart starts clean too.
+- **Visitors' changes are wiped** every `TAILBEE_SANDBOX_RESET` (24 hours by default): alert rules, channels, saved searches, API tokens and extra accounts go, and sample rules, channels and searches come back. A restart starts clean too.
 - A banner in the app says it is a public demo.
 
 <Callout type="danger" title="Never on a real host">
-  Keep `KOOZLE_DOCKER=false`. With Docker discovery on, anyone could read your real containers' logs; Koozle warns at startup if you combine the two.
+  Keep `TAILBEE_DOCKER=false`. With Docker discovery on, anyone could read your real containers' logs; Tailbee warns at startup if you combine the two.
 </Callout>
 
 ### On Hugging Face Spaces
 
-[`deploy/huggingface`](https://github.com/kidyoh/koozle/tree/main/deploy/huggingface) has a ready-made Space: a Dockerfile that builds Koozle from GitHub and runs it as a sandbox on the free tier.
+[`deploy/huggingface`](https://github.com/kidyoh/tailbee/tree/main/deploy/huggingface) has a ready-made Space: a Dockerfile that builds Tailbee from GitHub and runs it as a sandbox on the free tier.
 
 <Steps>
 <Step title="Create the Space">On Hugging Face, **New Space**, pick the **Docker** SDK and a blank template, and set it to public.</Step>
 <Step title="Add the two files">Upload `Dockerfile` and `README.md` from `deploy/huggingface`. The Space builds in a few minutes.</Step>
-<Step title="Share the direct address">Use the `https://<user>-<space>.hf.space` address, not the Space page: Koozle refuses to run inside another site's frame, so the preview on the Space page stays blank.</Step>
+<Step title="Share the direct address">Use the `https://<user>-<space>.hf.space` address, not the Space page: Tailbee refuses to run inside another site's frame, so the preview on the Space page stays blank.</Step>
 </Steps>
 
 Free Spaces sleep after 48 hours without visitors; the next visit wakes it in about half a minute, with a fresh hour of history.

@@ -4,7 +4,7 @@ export const metadata = { title: "The overview", alternates: { canonical: "/docs
 
 The first page you see: what is running, how healthy it is, how much it logs, and whether anything is wrong right now.
 
-<Screenshot src="/screenshots/overview-light.png" alt="Koozle's overview page" caption="The overview, here on a demo instance during an incident." />
+<Screenshot src="/screenshots/overview-light.png" alt="Tailbee's overview page" caption="The overview, here on a demo instance during an incident." />
 
 ## What's on it
 
@@ -19,5 +19,5 @@ The first page you see: what is running, how healthy it is, how much it logs, an
 The time range in the top bar is global: every page follows it. Drag across any chart to zoom into that window; the other charts, and the next page you open, use the same range.
 
 <Callout type="note" title="Container events">
-  Koozle records every container's lifecycle from Docker's event stream: created (with its image), started, stopped, exited (with the exit code), restarted, OOM-killed and health changes. These show up in incident timelines. Explicit **deploy** markers are recorded by demo mode today; on a real host, a new container from a new image appears as a create and start event.
+  Tailbee records every container's lifecycle from Docker's event stream: created (with its image), started, stopped, exited (with the exit code), restarted, OOM-killed and health changes. These show up in incident timelines. Explicit **deploy** markers are recorded by demo mode today; on a real host, a new container from a new image appears as a create and start event.
 </Callout>

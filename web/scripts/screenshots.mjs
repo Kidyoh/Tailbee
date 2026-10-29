@@ -1,8 +1,8 @@
 // Captures every page in dark and light themes into docs/screenshots.
 // Usage: node scripts/screenshots.mjs [baseURL] [only-name-filter]
 // Set EMPTY_URL to a fresh instance with no containers (started with
-// KOOZLE_SETUP_CODE=SCREE-NSHOT) to capture the setup page and the empty state too.
-// KOOZLE_USER / KOOZLE_PASSWORD sign in to the main instance (default admin / demo-password).
+// TAILBEE_SETUP_CODE=SCREE-NSHOT) to capture the setup page and the empty state too.
+// TAILBEE_USER / TAILBEE_PASSWORD sign in to the main instance (default admin / demo-password).
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
@@ -39,12 +39,12 @@ const pages = [
   { name: "login", path: "/", wait: "Sign in", anonymous: true, viewportOnly: true },
   ...(process.env.EMPTY_URL
     ? [
-        { name: "empty-state", path: "/", base: process.env.EMPTY_URL, wait: "Connect Koozle", viewportOnly: true },
+        { name: "empty-state", path: "/", base: process.env.EMPTY_URL, wait: "Connect Tailbee", viewportOnly: true },
       ]
     : []),
 ];
-const USER = process.env.KOOZLE_USER ?? "admin";
-const PASSWORD = process.env.KOOZLE_PASSWORD ?? "demo-password";
+const USER = process.env.TAILBEE_USER ?? "admin";
+const PASSWORD = process.env.TAILBEE_PASSWORD ?? "demo-password";
 
 const MOBILE = ["overview", "anomalies", "patterns", "live-logs", "incident", "login"];
 
@@ -53,7 +53,7 @@ const login = await fetch(`${base}/api/v1/auth/login`, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ username: USER, password: PASSWORD }),
 });
-if (!login.ok) throw new Error(`login failed (${login.status}); set KOOZLE_USER / KOOZLE_PASSWORD`);
+if (!login.ok) throw new Error(`login failed (${login.status}); set TAILBEE_USER / TAILBEE_PASSWORD`);
 const cookie = login.headers.get("set-cookie").split(";")[0];
 const incidents = await (await fetch(`${base}/api/v1/incidents`, { headers: { cookie } })).json();
 const incident = (incidents ?? []).find((i) => i.title && i.anomalies > 3) ?? incidents?.[0];
@@ -65,10 +65,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 if (process.env.EMPTY_URL && (!only || "setup-dark setup-light".includes(only))) {
   for (const theme of ["dark", "light"]) {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, colorScheme: theme });
-    await ctx.addInitScript((t) => localStorage.setItem("koozle-theme", t), theme);
+    await ctx.addInitScript((t) => localStorage.setItem("tailbee-theme", t), theme);
     const pg = await ctx.newPage();
     await pg.goto(process.env.EMPTY_URL + "/");
-    await pg.getByText("Welcome to Koozle").first().waitFor({ timeout: 15000 }).catch(() => {});
+    await pg.getByText("Welcome to Tailbee").first().waitFor({ timeout: 15000 }).catch(() => {});
     await pg.waitForTimeout(1500);
     await pg.screenshot({ path: `${out}setup-${theme}.png` });
     console.log("saved", `setup-${theme}`);
@@ -91,11 +91,11 @@ for (const theme of ["dark", "light"]) {
       colorScheme: theme,
     });
     await ctx.addInitScript((t) => {
-      localStorage.setItem("koozle-theme", t);
-      localStorage.setItem("koozle-time-range", JSON.stringify({ state: { range: { kind: "relative", preset: "1h" } }, version: 0 }));
+      localStorage.setItem("tailbee-theme", t);
+      localStorage.setItem("tailbee-time-range", JSON.stringify({ state: { range: { kind: "relative", preset: "1h" } }, version: 0 }));
     }, theme);
     const anonCtx = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1600, height: 1000 }, deviceScaleFactor: mobile ? 2 : 1, colorScheme: theme });
-    await anonCtx.addInitScript((t) => localStorage.setItem("koozle-theme", t), theme);
+    await anonCtx.addInitScript((t) => localStorage.setItem("tailbee-theme", t), theme);
     const signIn = async (url) => {
       const r = await ctx.request.post(`${url}/api/v1/auth/login`, { data: { username: USER, password: PASSWORD } });
       if (!r.ok()) throw new Error(`login to ${url} failed: ${r.status()}`);
