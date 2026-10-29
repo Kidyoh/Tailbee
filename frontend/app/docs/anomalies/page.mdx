@@ -1,0 +1,62 @@
+export const metadata = { title: "Anomalies & incidents", description: "How Koozle learns normal, what it flags, and how anomalies become incidents.", alternates: { canonical: "/docs/anomalies" } };
+
+# Anomalies & incidents
+
+Koozle learns what normal looks like for every container and every pattern, flags what leaves it, and groups what happens together into one **incident**, so a bad deploy is one story instead of forty alerts.
+
+## How normal is learned
+
+For each container, Koozle keeps a per-minute baseline of its error count, total volume and each template's count. A baseline is an exponentially weighted mean and variance that forgets slowly (about a 20-minute memory). Error rates also learn a typical value for each **hour of the day**, so a nightly batch job is not a surprise every night.
+
+Two details keep baselines honest:
+
+- **Outliers are capped** before they are learned, so one spike cannot inflate the baseline and hide the next one.
+- **While something is flagged**, it is learned 10× more slowly, so an ongoing incident does not become the new normal.
+
+A container needs **10 minutes of history** before it can raise anomalies. Koozle works in event time: backfilled history produces the same anomalies as live traffic would have.
+
+## Try the error-spike rule
+
+This runs the same rule and thresholds as Koozle on 90 minutes of synthetic errors. Move the sliders to see when a burst is a spike, and which severity it gets.
+
+<SpikeSimulator />
+
+An error spike fires when a minute has **at least 5 errors**, **at least 3× the expected rate plus 2**, and is **4 or more standard deviations** above it (the deviation never counts as less than 1, or the square root of the expected rate). The expected rate is the larger of the moving baseline and the hour-of-day profile.
+
+## What Koozle flags
+
+| Kind | When | Severity |
+| --- | --- | --- |
+| **Error spike** | errors in a minute far above the container's baseline (see above) | medium; **high** at 8× normal; **critical** at 25× normal and 50+ errors |
+| **Pattern surge** | one template at 20+ lines a minute, 5× its normal plus 5, and 5 deviations above it | by the template's level: low, **medium** for warn, **high** for error |
+| **New pattern** | a warning or error template never seen before, once the container has history | low for warn, **medium** for error, **high** for fatal |
+| **Silent** | a running container that normally logs 2+ lines a minute is silent for 3 minutes | medium; **high** for containers that normally log 20+ a minute |
+| **Restart loop** | 3 restarts within 10 minutes | **high**; **critical** at 6 |
+| **OOM kill** | the kernel killed the container for exceeding its memory limit | **high** |
+| **Crash** | the container exited with a non-zero code, not after a `docker stop` | medium; **high** for exit 137 |
+
+An anomaly ends after **3 minutes** without recurring.
+
+<Screenshot src="/screenshots/anomalies-light.png" alt="The Anomalies page" caption="Anomalies with their value against the baseline." />
+
+## From anomalies to incidents
+
+Anomalies that start within **5 minutes** of an open incident join it, across containers. An incident:
+
+- takes the **severity of its worst anomaly**, and is titled after it ("Error spike in api · 3 services affected");
+- has a **timeline** of its anomalies and the container events around it: starts, exits with their exit codes, restarts, OOM kills, health changes;
+- **resolves itself** after 5 quiet minutes, or when you resolve it.
+
+<Screenshot src="/screenshots/incident-light.png" alt="An incident with its timeline" caption="One incident: what happened, where, in what order, and the lines behind it." />
+
+## Expected anomalies
+
+Some spikes are fine: a nightly import, a load test. From an anomaly's menu, **Mark expected** mutes similar anomalies (same kind, same container or pattern) **for an hour, a day, a week or permanently**. While an error spike is muted, its baseline adapts quickly to the new level, so the new rate is normal by the time the mute ends.
+
+## Getting told
+
+Incidents and anomalies stream to the UI live. To be notified, add an [alert rule](/docs/alerts) of the **incident** kind with a minimum severity. Escalations (an incident going from high to critical) notify again.
+
+<Callout type="tip" title="From the API">
+  <Endpoint method="GET" path="/api/v1/incidents" /> lists incidents and <Endpoint method="GET" path="/api/v1/incidents/{id}" /> returns one with its anomalies and events. See the [Anomalies & incidents API](/docs/api/anomalies).
+</Callout>

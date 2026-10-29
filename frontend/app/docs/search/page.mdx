@@ -1,0 +1,86 @@
+export const metadata = { title: "Search & query language", description: "Koozle's query language: full text, levels, fields, comparisons, regex and time ranges, with a playground.", alternates: { canonical: "/docs/search" } };
+
+# Search & query language
+
+Every line is stored and searchable for as long as [retention](/docs/retention) keeps it. One small language filters the live tail, searches history, drives alert rules and powers the API.
+
+```text
+level:error container:api "timeout" since:2h
+```
+
+Terms are separated by spaces and **all must match**. A leading `-` negates any term.
+
+## Try it
+
+The playground runs a port of Koozle's parser and matcher on sixteen lines from the demo shop. Edit the query, or pick an example.
+
+<QueryPlayground />
+
+## Terms
+
+| Term | Matches |
+| --- | --- |
+| `word` | lines containing the word |
+| `"a phrase"` | lines containing the words in this order |
+| `pre*` | words starting with `pre` |
+| `-term` | excludes lines matching `term` (any kind of term) |
+| `level:error,warn` | lines at any of these levels |
+| `level:>=warn` | warn and above; also `>`, `<`, `<=` |
+| `container:api*` | by container name; `*` is a wildcard, `,` means or |
+| `project:` `service:` `image:` `host:` | by Compose project, service, image or host |
+| `stream:stderr` | stdout or stderr |
+| `request_id:4b1c9e0a` | the correlation ID extracted from the line |
+| `template:42` | lines belonging to a [pattern](/docs/patterns) |
+| `field:value` | any JSON or logfmt field; nested keys as `a.b.c` |
+| `field:>=500` | numeric comparison on a field |
+| `/regex/i` | a regular expression on the line (`i` = ignore case) |
+| `since:2h` `until:2026-10-29T18:00` | time bounds |
+
+### Levels
+
+`trace`, `debug`, `info`, `warn`, `error`, `fatal` and `unknown`. Common spellings work too: `err`, `warning`, `crit`, `panic` and so on. Comparisons skip `unknown`, so `level:>=warn` means warn, error and fatal.
+
+### Keys and aliases
+
+| Key | Aliases |
+| --- | --- |
+| `level` | `lvl`, `severity` |
+| `container` | `c`, `name` |
+| `project` | `compose` |
+| `service` | `svc` |
+| `request_id` | `rid`, `trace`, `trace_id`, `req` |
+| `template` | `pattern` |
+| `since` | `from`, `after` |
+| `until` | `to`, `before` |
+
+Any other key is a field: `status:500`, `user.id:42`, `json.duration_ms:>1000` (`json.` and `field.` prefixes are optional). A container can also be matched by the first six or more characters of its ID.
+
+### Fields
+
+Koozle reads fields from **JSON lines** (nested objects become dotted keys) and **logfmt** (`key=value` pairs; at least two per line). Values are compared as text, with `*` wildcards, or as numbers with `>`, `>=`, `<` and `<=`.
+
+### Time
+
+`since` and `until` take a duration back from now (`30s`, `15m`, `2h`, `7d`, `2w`), `now`, or a UTC timestamp (`2026-10-29`, `2026-10-29T14:05`, or full RFC 3339).
+
+## Words, history and the live tail
+
+Search over history goes through a full-text index, so **words match whole words**: `time` finds "time" but not "timeout"; write `time*` for the prefix. In the live tail, text matches anywhere in the line. The playground's **Search history / Live tail** switch shows the difference.
+
+Phrases work the same way in both: `"connection reset"` needs both words, in order. Regular expressions always match anywhere; on the server they use Go's RE2 syntax.
+
+## Explore
+
+The Explore page wraps search with everything you need while digging:
+
+<Screenshot src="/screenshots/explore-light.png" alt="The Explore page with a histogram and field sidebar" />
+
+- A **histogram** that follows the query; drag across it to zoom.
+- A **field sidebar** with value distributions for the matching lines: click a value to filter, Alt-click to exclude.
+- **Autocomplete** for keys, containers, levels and field values, as you type.
+- **Query history** and **saved searches.**
+- The [context drawer](/docs/live-logs#the-context-drawer) on any line.
+
+## From the API
+
+The same query string works in <Endpoint method="GET" path="/api/v1/logs/search" />, the live tail stream and alert rules. Check a query without running it with <Endpoint method="GET" path="/api/v1/query/validate" />. See the [Logs & search API](/docs/api/logs).

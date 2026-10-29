@@ -15,7 +15,6 @@ export const metadata: Metadata = {
   keywords: ["docker logs", "log viewer", "self-hosted", "log search", "anomaly detection", "observability", "dozzle alternative"],
   openGraph: { type: "website", url: SITE_URL, siteName: "Koozle", title, description },
   twitter: { card: "summary_large_image", title, description },
-  alternates: { canonical: "/" },
 };
 
 export const viewport: Viewport = {

@@ -45,9 +45,6 @@ export function Footer() {
               {l.label}
             </a>
           ))}
-          <a href={`${GITHUB_URL}#readme`} className="hover:text-ink">
-            Docs
-          </a>
           <a href={GITHUB_URL} className="hover:text-ink">
             GitHub
           </a>

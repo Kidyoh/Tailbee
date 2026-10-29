@@ -1,0 +1,30 @@
+export const metadata = { title: "Command line", alternates: { canonical: "/docs/cli" } };
+
+# Command line
+
+The `koozle` binary is the server and a few maintenance commands. In the image it lives at `/koozle`, so run commands with `docker exec koozle /koozle …`.
+
+| Command | Does |
+| --- | --- |
+| `koozle` or `koozle serve` | runs the server (configured by `KOOZLE_*` variables and `config.yaml`) |
+| `koozle reset-password USER` | sets a new random password for `USER`, printed once |
+| `koozle healthcheck` | exits 0 when the local server is healthy (used by the image's health check) |
+| `koozle version` | prints the version |
+| `koozle openapi` | prints the OpenAPI document |
+| `koozle help` | shows usage |
+
+## reset-password
+
+```sh
+docker exec koozle /koozle reset-password admin
+```
+
+The user is re-enabled, made an admin and signed out everywhere. If the user doesn't exist, it is created. Use it when the last admin forgot their password.
+
+## openapi
+
+```sh
+docker exec koozle /koozle openapi > koozle-openapi.json
+```
+
+The same document is served at `/api/v1/openapi.json`, with interactive docs at `/api/v1/docs` on your instance. Use it to generate a client in any language.

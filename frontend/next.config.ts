@@ -1,7 +1,9 @@
+import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
   reactStrictMode: true,
+  pageExtensions: ["ts", "tsx", "md", "mdx"],
   poweredByHeader: false,
   images: { formats: ["image/avif", "image/webp"] },
   async headers() {
@@ -26,4 +28,15 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+// Docs pages are MDX under app/docs. Plugins are named as strings so Turbopack can load them.
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ["remark-gfm"],
+    rehypePlugins: [
+      "rehype-slug",
+      ["rehype-pretty-code", { theme: "github-light-default", keepBackground: false, defaultLang: { block: "text" } }],
+    ],
+  },
+});
+
+export default withMDX(config);

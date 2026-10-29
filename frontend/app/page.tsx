@@ -11,6 +11,7 @@ import { Product } from "@/components/product";
 import { getLatestRelease } from "@/lib/releases";
 
 export const revalidate = 3600;
+export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   const release = await getLatestRelease();

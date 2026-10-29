@@ -1,0 +1,113 @@
+export const metadata = { title: "Quickstart", description: "Install Koozle with Docker, Compose or a single binary and sign in.", alternates: { canonical: "/docs/quickstart" } };
+
+# Quickstart
+
+Install Koozle next to your containers, claim it with a one-time setup code, and every container on the host appears within a second.
+
+<Callout type="warning" title="Image not on ghcr.io yet">
+  The release workflow has not published `ghcr.io/kidyoh/koozle` yet. Until it does, build the image from source (the **From source** tab) or use the binary.
+</Callout>
+
+## 1. Start Koozle
+
+<Tabs items={["Docker", "Compose", "Binary", "From source"]} group="install">
+<Tab>
+
+Mount the Docker socket read-only and a volume for the data:
+
+```sh
+docker run -d --name koozle -p 7070:7070 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v koozle-data:/data \
+  ghcr.io/kidyoh/koozle:latest
+```
+
+</Tab>
+<Tab>
+
+Save this as `docker-compose.yml`, then run `docker compose up -d`:
+
+```yaml title="docker-compose.yml"
+services:
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    restart: unless-stopped
+    ports: ["7070:7070"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - koozle-data:/data
+    environment:
+      KOOZLE_RETENTION: 7d
+      KOOZLE_RETENTION_SIZE: 5GB
+    labels:
+      koozle.ignore: "true" # don't ingest Koozle's own logs
+volumes:
+  koozle-data:
+```
+
+The [configuration builder](/docs/configuration#build-your-configuration) writes this file for your choices.
+
+</Tab>
+<Tab>
+
+On Linux and macOS, the installer picks the right build, verifies its SHA-256 checksum and installs it to `/usr/local/bin` (or `~/.local/bin`):
+
+```sh
+curl -fsSL https://koozle.dev/install.sh | sh
+koozle            # http://localhost:7070, data in ./data
+```
+
+`KOOZLE_VERSION` pins a version and `KOOZLE_INSTALL_DIR` changes where the binary goes. The binary needs access to the Docker socket, so run it as a user in the `docker` group.
+
+</Tab>
+<Tab>
+
+You need Go 1.26+, Node 22+ and Make:
+
+```sh
+git clone https://github.com/kidyoh/koozle && cd koozle
+make build        # builds the UI and bin/koozle
+./bin/koozle      # or: make docker, for an image tagged koozle:latest
+```
+
+To build only the image: `docker build -f deploy/Dockerfile -t koozle:local .`
+
+</Tab>
+</Tabs>
+
+## 2. Claim it
+
+Open [http://localhost:7070](http://localhost:7070). A fresh instance asks for a **setup code**, so only someone with access to the host can create the first admin. Koozle prints it in its log:
+
+```sh
+docker logs koozle 2>&1 | grep setup_code
+```
+
+```text
+level=WARN msg="auth: no accounts yet — open Koozle and create the admin account with this one-time setup code" setup_code=K2ZTX-NNDGX
+```
+
+Enter the code, choose a username and a password of at least 10 characters, and you are in.
+
+<Callout type="tip" title="Skip the setup page">
+  Set `KOOZLE_ADMIN_PASSWORD` (and optionally `KOOZLE_ADMIN_USER`, default `admin`) and Koozle creates the admin on first start. This suits automation and Compose files.
+</Callout>
+
+<Screenshot src="/docs/setup.png" alt="The first-run setup screen asking for the setup code" caption="First-run setup: the code from the log, then your admin account." />
+
+## 3. Look around
+
+Every running container shows up within a second, and new ones appear as they start. A good first tour:
+
+<Steps>
+<Step title="The overview">Health, log volume by level with deploy markers, a honeycomb of every container and an error heatmap. [Read more](/docs/overview).</Step>
+<Step title="Live logs">Press <Kbd>G</Kbd> then <Kbd>L</Kbd>. Pause with <Kbd>Space</Kbd>, jump back with <Kbd>End</Kbd>. [Read more](/docs/live-logs).</Step>
+<Step title="Search">Press <Kbd>/</Kbd> and try `level:error since:1h`. [Learn the query language](/docs/search).</Step>
+<Step title="Your first alert">Open **Alerts → Rules**, write a query, and watch the builder replay last week before you save it. [Read more](/docs/alerts).</Step>
+</Steps>
+
+## Next steps
+
+- No containers handy? Start [demo mode](/docs/demo).
+- Putting it on a network? Read [Security](/docs/security) and [Reverse proxies & HTTPS](/docs/reverse-proxy).
+- Want more than 7 days or 5 GB? See [Retention & disk](/docs/retention).

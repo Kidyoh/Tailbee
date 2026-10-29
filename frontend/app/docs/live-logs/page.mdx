@@ -1,0 +1,43 @@
+export const metadata = { title: "Live logs", alternates: { canonical: "/docs/live-logs" } };
+
+# Live logs
+
+A real-time tail of every container, discovered as it starts, smooth even at 100,000+ lines on screen.
+
+<Screenshot src="/screenshots/live-logs-light.png" alt="The live logs page" caption="Live logs: every container merged, with levels, request IDs and a volume histogram." />
+
+## Choosing what to watch
+
+- **Merged view:** every container in one stream, each line tagged with its container.
+- **Side by side:** up to four containers in columns.
+- **Filter** with the [query language](/docs/search), for example `level:>=warn -container:gateway`. Filters apply to new lines as they arrive.
+- **Level toggles** hide or show each level with one click.
+
+<Screenshot src="/docs/live-logs-split.png" alt="Live logs with containers side by side" caption="Up to four containers side by side." />
+
+## Reading lines
+
+- **ANSI colours** are rendered; the stored copy is plain text, so search is not confused by escape codes.
+- **JSON lines** are summarised on one line and expand into a tree.
+- **Levels** are detected from JSON and logfmt fields, level words (`ERROR`, `warn`, `[info]`), klog prefixes, Go panics and HTTP status codes in access logs. Stack-trace continuation lines take the level of the line they belong to.
+- **Request IDs** (`request_id`, `trace_id` and similar) are extracted from JSON, logfmt or text, so you can follow one request across services.
+- **Highlight rules** colour any regex match.
+
+## Controls
+
+| Key | Does |
+| --- | --- |
+| <Kbd>Space</Kbd> | pause or resume |
+| <Kbd>End</Kbd> | jump back to live |
+
+You can also download the lines in view as a file.
+
+<Callout type="note" title="Nothing is lost">
+  Docker buffers container output, so Koozle's readers apply backpressure: they lag rather than drop lines. Only a slow browser can miss lines on screen; it is told how many, and they remain [searchable](/docs/search).
+</Callout>
+
+## The context drawer
+
+Click any line to open the context drawer: the lines around it from **every container** at that moment. It is the fastest way to see what the database was doing when the API failed.
+
+<Screenshot src="/docs/context-drawer.png" alt="The context drawer showing lines from several containers" />

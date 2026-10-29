@@ -1,0 +1,50 @@
+export const metadata = { title: "Backups & data", alternates: { canonical: "/docs/backups" } };
+
+# Backups & data
+
+Everything Koozle keeps is in one directory: `/data` in the image (`KOOZLE_DATA_DIR`, default `./data` for the binary).
+
+## What's in it
+
+| File | Holds |
+| --- | --- |
+| `logs-YYYYMMDD.db` | one UTC day of log lines and their full-text index |
+| `meta.db` | containers, rollups, checkpoints, saved searches, patterns, events, anomalies, incidents, alert rules, channels and history, users, sessions and API tokens |
+| `secret.key` | the key that encrypts alert channel credentials (unless `KOOZLE_SECRET_KEY` is set) |
+| `*-wal`, `*-shm` | SQLite write-ahead log files that belong to the database next to them |
+
+Day files are independent: copying or deleting one affects only that day's logs.
+
+## Back up
+
+The simplest consistent backup is a copy of the directory with Koozle stopped:
+
+```sh
+docker stop koozle
+docker run --rm -v koozle-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/koozle-$(date +%F).tgz -C /data .
+docker start koozle
+```
+
+While it is stopped, Docker keeps buffering container output; Koozle catches up from its checkpoints when it starts again.
+
+<Callout type="tip" title="Settings only">
+  If you only need your accounts, alert rules and channels (not the logs themselves), back up `meta.db` and `secret.key`, or keep the key in `KOOZLE_SECRET_KEY` and back up `meta.db` alone. It is small.
+</Callout>
+
+## Restore
+
+```sh
+docker stop koozle
+docker run --rm -v koozle-data:/data -v "$PWD":/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/koozle-2026-10-29.tgz -C /data'
+docker start koozle
+```
+
+<Callout type="warning" title="Keep the key with the backup">
+  Alert channel credentials can only be decrypted with the same key. Restore `secret.key` with `meta.db`, or start Koozle with the same `KOOZLE_SECRET_KEY`. Without it, channels are skipped with a warning and must be re-entered.
+</Callout>
+
+## Moving to another host
+
+Copy the backup over, restore it into a volume there, and start Koozle with the same settings. Containers on the new host appear as new containers; the old host's history stays searchable.

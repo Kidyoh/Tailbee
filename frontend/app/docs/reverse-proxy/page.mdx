@@ -1,0 +1,149 @@
+export const metadata = { title: "Reverse proxies & HTTPS", description: "Run Koozle behind nginx, Caddy or Traefik, keep live streams flowing, and use proxy authentication.", alternates: { canonical: "/docs/reverse-proxy" } };
+
+# Reverse proxies & HTTPS
+
+Koozle speaks plain HTTP on port 7070. Put a reverse proxy in front for HTTPS and a real domain. Three things matter:
+
+1. **Live streams** are Server-Sent Events: the proxy must not buffer them.
+2. **Trust:** tell Koozle where the proxy connects from (`KOOZLE_TRUSTED_PROXIES`). Only then does it believe `X-Forwarded-For` (for rate limiting and session addresses) and `X-Forwarded-Proto` (to mark the session cookie `Secure`).
+3. **Links:** set `KOOZLE_PUBLIC_URL=https://logs.example.com` so alert notifications link to the right place.
+
+<Callout type="warning" title="Which address is the proxy?">
+  It is the address Koozle *sees* connections from. A proxy in the same Docker network connects from that network's range (for example `172.18.0.0/16`); a proxy on the host reaching a published port usually appears as the bridge gateway (often `172.17.0.1`). The default only trusts `127.0.0.1` and `::1`.
+</Callout>
+
+## Configurations
+
+<Tabs items={["Caddy", "nginx", "Traefik"]} group="proxy">
+<Tab>
+
+Caddy gets a certificate on its own and flushes event streams immediately.
+
+```caddyfile title="Caddyfile"
+logs.example.com {
+	reverse_proxy koozle:7070
+}
+```
+
+```yaml title="docker-compose.yml"
+services:
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - koozle-data:/data
+    environment:
+      KOOZLE_PUBLIC_URL: https://logs.example.com
+      KOOZLE_TRUSTED_PROXIES: 172.16.0.0/12
+volumes:
+  caddy-data:
+  koozle-data:
+```
+
+</Tab>
+<Tab>
+
+```nginx title="/etc/nginx/conf.d/koozle.conf"
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name logs.example.com;
+    ssl_certificate     /etc/letsencrypt/live/logs.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/logs.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:7070;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Live tail and live metrics: Server-Sent Events, never buffered.
+    location /api/v1/stream/ {
+        proxy_pass http://127.0.0.1:7070;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+With Koozle on the same host and its port published as `127.0.0.1:7070:7070`, nginx connects from the Docker bridge gateway: trust it with `KOOZLE_TRUSTED_PROXIES=172.17.0.1`.
+
+</Tab>
+<Tab>
+
+```yaml title="docker-compose.yml"
+services:
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - koozle-data:/data
+    environment:
+      KOOZLE_PUBLIC_URL: https://logs.example.com
+      KOOZLE_TRUSTED_PROXIES: 172.16.0.0/12
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.koozle.rule: Host(`logs.example.com`)
+      traefik.http.routers.koozle.entrypoints: websecure
+      traefik.http.routers.koozle.tls.certresolver: letsencrypt
+      traefik.http.services.koozle.loadbalancer.server.port: "7070"
+volumes:
+  koozle-data:
+```
+
+Traefik streams Server-Sent Events without extra settings.
+
+</Tab>
+</Tabs>
+
+## Check the streams
+
+The live tail sends a `ping` event every 15 seconds. If the live view stays empty or arrives in bursts behind your proxy, buffering is on:
+
+```sh
+curl -N -H "Authorization: Bearer $KOOZLE_TOKEN" https://logs.example.com/api/v1/stream/logs
+```
+
+Lines (and pings) should appear one by one, not all at once when you stop the command.
+
+## Proxy authentication
+
+With `KOOZLE_AUTH=proxy`, Koozle trusts a username header from the proxy instead of its own sign-in. New users are created on first sight with `KOOZLE_AUTH_PROXY_DEFAULT_ROLE`; usernames in `KOOZLE_AUTH_PROXY_ADMINS` are always admins.
+
+```caddyfile title="Caddyfile with Authelia"
+logs.example.com {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups
+	}
+	reverse_proxy koozle:7070
+}
+```
+
+```sh
+KOOZLE_AUTH=proxy
+KOOZLE_TRUSTED_PROXIES=172.16.0.0/12
+KOOZLE_AUTH_PROXY_ADMINS=alice
+```
+
+For **oauth2-proxy**, which sends `X-Forwarded-User` (or `X-Auth-Request-User` in auth-request mode), set `KOOZLE_AUTH_PROXY_HEADER` to that header.
+
+<Callout type="danger" title="The proxy must own the header">
+  Make sure the proxy sets the user header itself on every request and drops any value the client sent. Koozle refuses the header from untrusted addresses, but cannot tell whether a trusted proxy passed on a forged one.
+</Callout>
+
+API tokens keep working in proxy mode, so scripts and Prometheus can call Koozle directly with `Authorization: Bearer`.

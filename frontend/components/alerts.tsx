@@ -1,5 +1,4 @@
 import { ArrowRight, ArrowUpRight, BellRing, Check, Clock, MessageSquare } from "lucide-react";
-import { GITHUB_URL } from "@/lib/site";
 import { Scene } from "./scene";
 
 const POINTS = [
@@ -30,8 +29,8 @@ export function Alerts() {
           <a href="#install" className="inline-flex items-center gap-2 rounded-full bg-yellow px-5 py-2.5 text-[14.5px] font-semibold hover:bg-yellow-2">
             Set up alerts <ArrowRight className="size-4" />
           </a>
-          <a href={`${GITHUB_URL}#readme`} className="inline-flex items-center gap-1 text-[14px] font-semibold underline-offset-4 hover:underline">
-            Read the docs <ArrowUpRight className="size-4" />
+          <a href="/docs/alerts" className="inline-flex items-center gap-1 text-[14px] font-semibold underline-offset-4 hover:underline">
+            Read the docs <ArrowRight className="size-4" />
           </a>
         </div>
       </div>

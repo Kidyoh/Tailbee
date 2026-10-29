@@ -72,7 +72,14 @@ the archive's SHA-256 against `checksums.txt` and installs `koozle` to `/usr/loc
   sky used by the hero, the alerts card, the closing banner and the 404 page.
 - `scripts/pixel-art.py`: draws the pixel art into `public/art/` (deterministic; run it
   after changing the scene, needs Python with Pillow)
-- `app/globals.css`: colours, fonts and animations
+- `app/globals.css`: colours, fonts and animations (the `.docs-prose` block styles the docs)
+- `app/docs/`: the documentation at `/docs`. Each page is `page.mdx`; the order and the
+  sidebar come from `lib/docs/nav.ts`. MDX components (callouts, tabs, steps, cards) and the
+  interactive widgets (query playground, config builder, spike simulator, webhook checker…)
+  are in `components/docs/`. The API reference pages (`app/docs/api/[tag]`) are generated
+  from `content/openapi.json`, a copy of `api/openapi.json` kept in sync by `make openapi`
+  (or `npm run sync:openapi`); CI fails if they differ. Search is built at build time
+  (`/docs/search.json`).
 - `lib/site.ts`: URLs and install commands
 - `lib/releases.ts`: reads `latest.json` from R2
 - `public/screenshots/`: copied from `docs/screenshots` (regenerate with
