@@ -86,15 +86,16 @@ func (s *Server) hubURL(r *http.Request) string {
 	return scheme + "://" + host
 }
 
-// JoinCommandsFor builds the commands shown in "Add a host".
-func JoinCommandsFor(hub, token, image string) JoinCommands {
-	insecure := ""
+// JoinCommandsFor builds the commands shown in "Add a host". fingerprint pins a
+// self-signed hub certificate.
+func JoinCommandsFor(hub, token, image, fingerprint string) JoinCommands {
+	insecure, envInsecure := "", ""
 	if strings.HasPrefix(hub, "http://") {
 		insecure = " --insecure-http"
-	}
-	envInsecure := ""
-	if insecure != "" {
 		envInsecure = " \\\n  -e TAILBEE_INSECURE_HTTP=true"
+	} else if fingerprint != "" {
+		insecure = " --fingerprint " + fingerprint
+		envInsecure = " \\\n  -e TAILBEE_FINGERPRINT=" + fingerprint
 	}
 	return JoinCommands{
 		Docker: fmt.Sprintf(`docker run -d --name tailbee-agent --restart unless-stopped \
@@ -104,8 +105,17 @@ func JoinCommandsFor(hub, token, image string) JoinCommands {
   -e TAILBEE_JOIN_TOKEN=%s%s \
   %s agent`, hub, token, envInsecure, image),
 		Binary:     fmt.Sprintf("curl -fsSL https://tailbee.uk/install.sh | sh\nsudo tailbee agent install --hub %s --token %s%s", hub, token, insecure),
-		Kubernetes: fmt.Sprintf("kubectl apply -f '%s/api/v1/agent/kubernetes.yaml?token=%s'", hub, token),
+		Kubernetes: kubectlCommand(hub, token, fingerprint),
 	}
+}
+
+func kubectlCommand(hub, token, fingerprint string) string {
+	if strings.HasPrefix(hub, "http://") || fingerprint != "" {
+		// kubectl won't fetch from an untrusted HTTPS (or plain HTTP) address without being
+		// told; the manifest itself carries the pin or the opt-in for the agents.
+		return fmt.Sprintf("curl -fsSk '%s/api/v1/agent/kubernetes.yaml?token=%s' | kubectl apply -f -", hub, token)
+	}
+	return fmt.Sprintf("kubectl apply -f '%s/api/v1/agent/kubernetes.yaml?token=%s'", hub, token)
 }
 
 func (s *Server) registerHosts(api huma.API) {
@@ -183,7 +193,7 @@ func (s *Server) registerHosts(api huma.API) {
 				return nil, err
 			}
 			hub := s.hubURL(requestFrom(ctx))
-			return &struct{ Body JoinTokenCreated }{Body: JoinTokenCreated{Token: tok, Info: *info, Hub: hub, Commands: JoinCommandsFor(hub, tok, s.Image)}}, nil
+			return &struct{ Body JoinTokenCreated }{Body: JoinTokenCreated{Token: tok, Info: *info, Hub: hub, Commands: JoinCommandsFor(hub, tok, s.Image, s.TLSFingerprint)}}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "deleteJoinToken", Method: http.MethodDelete, Path: "/api/v1/hosts/tokens/{id}", Tags: []string{"hosts"},

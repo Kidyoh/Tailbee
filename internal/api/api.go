@@ -32,25 +32,26 @@ type DemoController interface {
 
 // Deps are the services the API needs.
 type Deps struct {
-	Version      string
-	Store        storage.Store
-	Registry     *registry.Registry
-	Hub          *ingest.Hub
-	Meter        *ingest.Meter
-	Demo         DemoController
-	DockerStatus func() *docker.Status // nil when Docker is disabled
-	Retention    storage.RetentionPolicy
-	Intel        IntelStore         // templates, events, anomalies, alerting data
-	Templates    *templates.Service // nil disables pattern endpoints
-	Engine       *anomaly.Engine    // nil disables anomaly endpoints
-	Alerts       *alerts.Manager    // nil disables alert delivery
-	Auth         *auth.Service      // nil: no authentication endpoints (tests, spec)
-	Sandbox      *sandbox.Sandbox   // non-nil when running as the public demo
-	Fleet        *fleet.Hub         // agents on other hosts; nil disables multi-host
-	PublicURL    string             // configured public address (for join commands)
-	Image        string             // container image for join commands
-	Log          *slog.Logger
-	Now          func() time.Time
+	Version        string
+	Store          storage.Store
+	Registry       *registry.Registry
+	Hub            *ingest.Hub
+	Meter          *ingest.Meter
+	Demo           DemoController
+	DockerStatus   func() *docker.Status // nil when Docker is disabled
+	Retention      storage.RetentionPolicy
+	Intel          IntelStore         // templates, events, anomalies, alerting data
+	Templates      *templates.Service // nil disables pattern endpoints
+	Engine         *anomaly.Engine    // nil disables anomaly endpoints
+	Alerts         *alerts.Manager    // nil disables alert delivery
+	Auth           *auth.Service      // nil: no authentication endpoints (tests, spec)
+	Sandbox        *sandbox.Sandbox   // non-nil when running as the public demo
+	Fleet          *fleet.Hub         // agents on other hosts; nil disables multi-host
+	PublicURL      string             // configured public address (for join commands)
+	Image          string             // container image for join commands
+	TLSFingerprint string             // self-signed hub certificate pin, added to join commands
+	Log            *slog.Logger
+	Now            func() time.Time
 }
 
 // APIVersion versions the HTTP contract (independent of the application version).

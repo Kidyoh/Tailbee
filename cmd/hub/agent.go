@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/certs"
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/docker"
 	"github.com/kidyoh/tailbee/internal/fleet"
@@ -188,7 +190,15 @@ func runHosts(args []string) error {
 	if hub == "" {
 		hub = "https://YOUR-HUB-ADDRESS"
 	}
-	cmds := api.JoinCommandsFor(strings.TrimRight(hub, "/"), tok, image())
+	fp := ""
+	if cfg.TLS.SelfSigned {
+		if b, err := os.ReadFile(func() string { c, _ := certs.SelfSignedPaths(cfg.DataDir); return c }()); err == nil {
+			if blk, _ := pem.Decode(b); blk != nil {
+				fp = certs.Fingerprint(blk.Bytes)
+			}
+		}
+	}
+	cmds := api.JoinCommandsFor(strings.TrimRight(hub, "/"), tok, image(), fp)
 	usesText := fmt.Sprintf("%d host(s)", info.UsesLeft)
 	if info.UsesLeft < 0 {
 		usesText = "any number of hosts"

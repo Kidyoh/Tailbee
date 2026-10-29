@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -85,6 +86,18 @@ type Demo struct {
 	Backfill Duration `yaml:"backfill"`
 }
 
+// TLS gives the hub HTTPS on its own (see internal/certs).
+type TLS struct {
+	Domain     string `yaml:"domain"`      // public name: automatic certificates (Let's Encrypt)
+	Email      string `yaml:"email"`       // contact for the CA; optional
+	CertFile   string `yaml:"cert_file"`   // or bring your own certificate
+	KeyFile    string `yaml:"key_file"`    //
+	SelfSigned bool   `yaml:"self_signed"` // or a self-signed certificate (LAN; agents pin it)
+	HTTPAddr   string `yaml:"http_addr"`   // plain-HTTP listener for ACME challenges and redirects (default :80)
+	Directory  string `yaml:"acme_directory"`
+	CAFile     string `yaml:"acme_ca_file"`
+}
+
 // Sandbox runs Tailbee as a public demo (see internal/sandbox).
 type Sandbox struct {
 	Enabled  bool     `yaml:"enabled"`
@@ -123,6 +136,7 @@ type Config struct {
 	Retention Retention `yaml:"retention"`
 	Auth      Auth      `yaml:"auth"`
 	Sandbox   Sandbox   `yaml:"sandbox"`
+	TLS       TLS       `yaml:"tls"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -237,10 +251,33 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("TAILBEE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
 	list("TAILBEE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
 	str("TAILBEE_SECRET_KEY", &cfg.SecretKey)
+	str("TAILBEE_DOMAIN", &cfg.TLS.Domain)
+	str("TAILBEE_ACME_EMAIL", &cfg.TLS.Email)
+	str("TAILBEE_TLS_CERT", &cfg.TLS.CertFile)
+	str("TAILBEE_TLS_KEY", &cfg.TLS.KeyFile)
+	boolean("TAILBEE_TLS_SELF_SIGNED", &cfg.TLS.SelfSigned)
+	str("TAILBEE_HTTP_ADDR", &cfg.TLS.HTTPAddr)
+	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
+	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
 	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
 	str("TAILBEE_SANDBOX_USER", &cfg.Sandbox.User)
 	str("TAILBEE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
 	dur("TAILBEE_SANDBOX_RESET", &cfg.Sandbox.Reset)
+	if cfg.TLS.Domain != "" || cfg.TLS.CertFile != "" || cfg.TLS.SelfSigned {
+		// HTTPS on its own: the standard port unless one was chosen, and links that use it.
+		if getenv("TAILBEE_ADDR") == "" && cfg.Addr == ":7070" && cfg.TLS.Domain != "" {
+			cfg.Addr = ":443"
+		}
+		if cfg.TLS.HTTPAddr == "" && cfg.TLS.Domain != "" {
+			cfg.TLS.HTTPAddr = ":80"
+		}
+		if cfg.PublicURL == "" && cfg.TLS.Domain != "" {
+			cfg.PublicURL = "https://" + cfg.TLS.Domain
+			if _, port, err := net.SplitHostPort(cfg.Addr); err == nil && port != "443" {
+				cfg.PublicURL += ":" + port
+			}
+		}
+	}
 	if cfg.Sandbox.Enabled && cfg.Auth.Mode != "local" {
 		errs = append(errs, "TAILBEE_SANDBOX: needs TAILBEE_AUTH=local (the sandbox signs visitors in with a shared local account)")
 	}

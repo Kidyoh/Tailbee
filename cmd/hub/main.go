@@ -4,14 +4,17 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/anomaly"
 	"github.com/kidyoh/tailbee/internal/api"
 	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/certs"
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/demo"
 	"github.com/kidyoh/tailbee/internal/docker"
@@ -44,6 +48,11 @@ func main() {
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
 	}
+	if cmd != "agent" && cmd != "setup" {
+		// After `tailbee setup` with systemd, commands such as `tailbee hosts token` and
+		// `tailbee status` find the hub's settings there.
+		loadEnvFile("/etc/tailbee/tailbee.env")
+	}
 	var err error
 	switch cmd {
 	case "", "serve":
@@ -55,13 +64,23 @@ func main() {
 	case "reset-password":
 		err = resetPassword(os.Args[2:])
 	case "agent":
-		err = runAgent(os.Args[2:])
+		if len(os.Args) > 2 && os.Args[2] == "install" {
+			err = runSetup(os.Args[3:], "agent")
+		} else {
+			err = runAgent(os.Args[2:])
+		}
+	case "setup":
+		err = runSetup(os.Args[2:], "")
+	case "status":
+		err = runStatus()
+	case "doctor":
+		err = runDoctor()
 	case "hosts":
 		err = runHosts(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Println("usage: tailbee [serve|agent|hosts token|openapi|healthcheck|reset-password USER|version]\n\n  serve     run the hub (default)\n  agent     ship this host's container logs to a hub (tailbee agent -h)\n  hosts     create a join token for a new host (tailbee hosts token -h)\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
+		fmt.Println("usage: tailbee [serve|setup|agent|hosts token|status|doctor|openapi|healthcheck|reset-password USER|version]\n\n  serve     run the hub (default)\n  setup     set Tailbee up on this machine: account, domain, HTTPS, DNS, service\n  agent     ship this host's container logs to a hub (tailbee agent -h; tailbee agent install)\n  hosts     create a join token for a new host (tailbee hosts token -h)\n  status    is it running, its address, certificate, storage and hosts\n  doctor    check DNS, ports, certificate, Docker access and disk, with fixes\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
@@ -70,6 +89,27 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// loadEnvFile sets KEY=VALUE pairs from path that are not already in the environment.
+func loadEnvFile(path string) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.HasPrefix(line, "#") || os.Getenv(k) != "" {
+			continue
+		}
+		if uq, err := strconv.Unquote(v); err == nil && strings.HasPrefix(v, `"`) {
+			v = uq
+		}
+		_ = os.Setenv(k, v)
+	}
+}
+
+func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func printOpenAPI() error {
 	b, err := json.MarshalIndent(api.Spec(), "", "  ")
@@ -94,7 +134,13 @@ func healthcheck() error {
 		host = "127.0.0.1"
 	}
 	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	scheme := "http"
+	if cfg.TLS.Domain != "" || cfg.TLS.CertFile != "" || cfg.TLS.SelfSigned {
+		// Our own certificate on loopback: the name won't match 127.0.0.1, and that's fine here.
+		scheme = "https"
+		c.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // local health probe
+	}
+	resp, err := c.Get(scheme + "://" + net.JoinHostPort(host, port) + "/healthz")
 	if err != nil {
 		return err
 	}
@@ -199,6 +245,23 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// HTTPS on its own (automatic certificates, files or self-signed).
+	tlsOpts := certs.Options{Domain: cfg.TLS.Domain, Email: cfg.TLS.Email, CertFile: cfg.TLS.CertFile, KeyFile: cfg.TLS.KeyFile,
+		SelfSigned: cfg.TLS.SelfSigned, DataDir: cfg.DataDir, Directory: cfg.TLS.Directory, CAFile: cfg.TLS.CAFile}
+	var tlsSrv *certs.Server
+	var httpLn net.Listener
+	if tlsOpts.Enabled() {
+		if tlsSrv, err = certs.Setup(tlsOpts, log); err != nil {
+			ln.Close()
+			return err
+		}
+		if tlsSrv.HTTP != nil && cfg.TLS.HTTPAddr != "" {
+			if httpLn, err = net.Listen("tcp", cfg.TLS.HTTPAddr); err != nil {
+				ln.Close()
+				return fmt.Errorf("plain-HTTP port for certificate challenges and redirects: %w", err)
+			}
+		}
+	}
 	store, err := sqlite.Open(cfg.DataDir, log)
 	if err != nil {
 		ln.Close()
@@ -287,9 +350,13 @@ func serve() error {
 			}
 		},
 	})
+	scheme := "http"
+	if tlsSrv != nil {
+		scheme = "https"
+	}
 	publicURL := cfg.PublicURL
 	if publicURL == "" {
-		publicURL = "http://" + displayAddr(ln.Addr())
+		publicURL = scheme + "://" + displayAddr(ln.Addr())
 	}
 	sender := alerts.NewSender()
 	if cfg.Sandbox.Enabled {
@@ -311,6 +378,9 @@ func serve() error {
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
 		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb,
 		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image()}
+	if tlsSrv != nil {
+		deps.TLSFingerprint = tlsSrv.Fingerprint
+	}
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
@@ -343,7 +413,15 @@ func serve() error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	log.Info("tailbee ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
+	var httpSrv *http.Server
+	if tlsSrv != nil {
+		srv.TLSConfig = tlsSrv.TLS
+		if httpLn != nil {
+			httpSrv = &http.Server{Handler: tlsSrv.HTTP, ReadHeaderTimeout: 10 * time.Second}
+			go func() { _ = httpSrv.Serve(httpLn) }()
+		}
+	}
+	log.Info("tailbee ready", "version", version, "addr", scheme+"://"+displayAddr(ln.Addr()), "url", publicURL, "tls", tlsOpts.Mode(), "data", cfg.DataDir,
 		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "auth", authSvc.Mode(), "startup", time.Since(started).Round(time.Millisecond))
 	if code := authSvc.SetupCode(); code != "" {
 		log.Warn("auth: no accounts yet — open Tailbee and create the admin account with this one-time setup code",
@@ -354,7 +432,13 @@ func serve() error {
 	}
 
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }()
+	go func() {
+		if tlsSrv != nil {
+			serveErr <- srv.ServeTLS(ln, "", "")
+		} else {
+			serveErr <- srv.Serve(ln)
+		}
+	}()
 
 	select {
 	case <-ctx.Done():
@@ -367,6 +451,9 @@ func serve() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	if httpSrv != nil {
+		_ = httpSrv.Shutdown(shutdownCtx)
+	}
 	stop()
 	dm.Stop()
 	if watcherDone != nil {
