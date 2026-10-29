@@ -34,28 +34,82 @@ type Options struct {
 	SelfID string
 }
 
-// Watcher keeps the registry in sync with the Docker daemon and runs one log reader per
-// running container.
+// Sink is where a watcher sends what it finds: the hub's own pipeline (LocalSink), or an
+// agent's connection to a remote hub.
+type Sink interface {
+	// Register records a container (new or changed) and returns its source ID.
+	Register(ctx context.Context, c model.Container) (int64, error)
+	// Update applies a state change (health, removal) to a registered container.
+	Update(sourceID int64, fn func(*model.Container))
+	// Checkpoint is the timestamp of the newest line already stored for a source.
+	Checkpoint(ctx context.Context, sourceID int64) (time.Time, error)
+	// Submit queues one raw line; it blocks when the receiver is behind (backpressure).
+	Submit(ctx context.Context, l ingest.RawLine) error
+	RecordEvent(ctx context.Context, ev storage.Event)
+}
+
+// EventRecorder receives container lifecycle events.
+type EventRecorder interface {
+	RecordEvent(ctx context.Context, ev storage.Event)
+}
+
+// LocalSink feeds the hub's registry, store and pipeline directly.
+type LocalSink struct {
+	Registry *registry.Registry
+	Store    storage.Store
+	Pipe     *ingest.Pipeline
+	Events   EventRecorder // may be nil
+}
+
+func (s *LocalSink) Register(ctx context.Context, c model.Container) (int64, error) {
+	id, err := s.Store.UpsertSource(ctx, &c)
+	if err != nil {
+		return 0, err
+	}
+	c.SourceID = id
+	s.Registry.Upsert(c)
+	return id, nil
+}
+
+func (s *LocalSink) Update(sourceID int64, fn func(*model.Container)) {
+	s.Registry.Update(sourceID, fn)
+}
+
+func (s *LocalSink) Checkpoint(ctx context.Context, sourceID int64) (time.Time, error) {
+	return s.Store.Checkpoint(ctx, sourceID)
+}
+
+func (s *LocalSink) Submit(ctx context.Context, l ingest.RawLine) error { return s.Pipe.Submit(ctx, l) }
+
+func (s *LocalSink) RecordEvent(ctx context.Context, ev storage.Event) {
+	if s.Events != nil {
+		s.Events.RecordEvent(ctx, ev)
+	}
+}
+
+// Watcher keeps a sink in sync with the Docker daemon and runs one log reader per running
+// container.
 type Watcher struct {
-	opts  Options
-	cli   *client.Client
-	reg   *registry.Registry
-	store storage.Store
-	pipe  *ingest.Pipeline
-	log   *slog.Logger
+	opts Options
+	cli  *client.Client
+	sink Sink
+	log  *slog.Logger
 
 	hostName string
-	events   EventRecorder
+	engineID string
 
 	mu        sync.Mutex
 	connected bool
 	lastErr   string
 	readers   map[string]context.CancelFunc // docker ID -> cancel
 	sources   map[string]int64              // docker ID -> source ID
+	images    map[string]image              // service key -> image it last ran, for deploy detection
 }
 
+type image struct{ name, id string }
+
 // New connects to the Docker daemon. It does not start watching.
-func New(opts Options, reg *registry.Registry, store storage.Store, pipe *ingest.Pipeline, log *slog.Logger) (*Watcher, error) {
+func New(opts Options, sink Sink, log *slog.Logger) (*Watcher, error) {
 	clientOpts := []client.Opt{client.FromEnv}
 	if opts.Host != "" {
 		clientOpts = append(clientOpts, client.WithHost(opts.Host))
@@ -68,8 +122,8 @@ func New(opts Options, reg *registry.Registry, store storage.Store, pipe *ingest
 		opts.Backfill = 0
 	}
 	return &Watcher{
-		opts: opts, cli: cli, reg: reg, store: store, pipe: pipe, log: log,
-		readers: map[string]context.CancelFunc{}, sources: map[string]int64{},
+		opts: opts, cli: cli, sink: sink, log: log,
+		readers: map[string]context.CancelFunc{}, sources: map[string]int64{}, images: map[string]image{},
 	}, nil
 }
 
@@ -82,7 +136,18 @@ func (w *Watcher) Ping(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	w.mu.Lock()
+	w.engineID = info.Info.ID
+	w.mu.Unlock()
 	return info.Info.Name, nil
+}
+
+// Identity returns the daemon's host name and engine ID (stable per Docker installation),
+// once connected.
+func (w *Watcher) Identity() (host, engineID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.hostName, w.engineID
 }
 
 // Status describes the daemon connection.
@@ -156,7 +221,9 @@ func (w *Watcher) runOnce(ctx context.Context) error {
 		if w.ignored(s.Labels) || w.isSelf(s.ID) {
 			continue
 		}
-		w.sync(ctx, s.ID)
+		if c, img, ok := w.sync(ctx, s.ID); ok {
+			w.noteImage(ctx, c, img, time.Time{})
+		}
 	}
 	w.log.Info("docker: watching", "host", host, "containers", len(list.Items))
 
@@ -209,11 +276,14 @@ func (w *Watcher) handleEvent(ctx context.Context, m events.Message) {
 	case m.Action == events.ActionStart, m.Action == events.ActionDie, m.Action == events.ActionStop,
 		m.Action == events.ActionRestart, m.Action == events.ActionRename, m.Action == events.ActionPause,
 		m.Action == events.ActionUnPause, m.Action == events.ActionCreate, m.Action == events.ActionOOM:
-		w.sync(ctx, id)
+		c, img, synced := w.sync(ctx, id)
 		exit, _ := strconv.Atoi(m.Actor.Attributes["exitCode"])
 		switch m.Action {
 		case events.ActionStart:
 			w.record(ctx, id, ts, storage.EventStart, "started", 0, map[string]string{"image": m.Actor.Attributes["image"]})
+			if synced {
+				w.noteImage(ctx, c, img, ts)
+			}
 		case events.ActionDie:
 			w.record(ctx, id, ts, storage.EventDie, fmt.Sprintf("exited with code %d", exit), exit, nil)
 		case events.ActionStop:
@@ -228,25 +298,14 @@ func (w *Watcher) handleEvent(ctx context.Context, m events.Message) {
 	}
 }
 
-// EventRecorder receives container lifecycle events.
-type EventRecorder interface {
-	RecordEvent(ctx context.Context, ev storage.Event)
-}
-
-// SetEventRecorder sets where container events go; call before Run.
-func (w *Watcher) SetEventRecorder(r EventRecorder) { w.events = r }
-
 func (w *Watcher) record(ctx context.Context, dockerID string, ts time.Time, kind, msg string, exit int, attrs map[string]string) {
-	if w.events == nil {
-		return
-	}
 	w.mu.Lock()
 	src, ok := w.sources[dockerID]
 	w.mu.Unlock()
 	if !ok {
 		return
 	}
-	w.events.RecordEvent(ctx, storage.Event{TS: ts, SourceID: src, Kind: kind, Message: msg, ExitCode: exit, Attrs: attrs})
+	w.sink.RecordEvent(ctx, storage.Event{TS: ts, SourceID: src, Kind: kind, Message: msg, ExitCode: exit, Attrs: attrs})
 }
 
 func (w *Watcher) updateState(dockerID string, fn func(*model.Container)) {
@@ -254,35 +313,72 @@ func (w *Watcher) updateState(dockerID string, fn func(*model.Container)) {
 	src, ok := w.sources[dockerID]
 	w.mu.Unlock()
 	if ok {
-		w.reg.Update(src, fn)
+		w.sink.Update(src, fn)
 	}
 }
 
+// serviceKey identifies "the same service" across container re-creations: the Compose
+// project and service, else the container name.
+func serviceKey(c model.Container) string {
+	if c.Service != "" {
+		return c.Project + "/" + c.Service
+	}
+	return "name:" + c.Name
+}
+
+// noteImage remembers which image a service runs and records a deploy event when a started
+// container runs a different image than the service did before (a new tag, or the same tag
+// pulled again with new contents). at is zero during the initial sync, which only learns.
+func (w *Watcher) noteImage(ctx context.Context, c model.Container, img image, at time.Time) {
+	key := serviceKey(c)
+	w.mu.Lock()
+	prev, seen := w.images[key]
+	w.images[key] = img
+	w.mu.Unlock()
+	if at.IsZero() || !seen || prev.id == "" || prev.id == img.id {
+		return
+	}
+	from := prev.name
+	if from == img.name {
+		from = img.name + " (" + shortImageID(prev.id) + ")"
+	}
+	w.record(ctx, c.ID, at, storage.EventDeploy, fmt.Sprintf("deploy %s (was %s)", img.name, from), 0,
+		map[string]string{"image": img.name, "imageId": img.id, "previous": prev.name, "previousId": prev.id})
+}
+
+func shortImageID(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
 // sync inspects a container, registers it and starts or stops its reader as needed.
-func (w *Watcher) sync(ctx context.Context, dockerID string) {
+func (w *Watcher) sync(ctx context.Context, dockerID string) (model.Container, image, bool) {
 	res, err := w.cli.ContainerInspect(ctx, dockerID, client.ContainerInspectOptions{})
 	if err != nil {
 		w.log.Debug("docker: inspect failed", "id", short(dockerID), "err", err)
-		return
+		return model.Container{}, image{}, false
 	}
 	w.mu.Lock()
 	host := w.hostName
 	w.mu.Unlock()
 	c := toContainer(res.Container, host)
-	src, err := w.store.UpsertSource(ctx, &c)
+	src, err := w.sink.Register(ctx, c)
 	if err != nil {
 		w.log.Error("docker: register container", "name", c.Name, "err", err)
-		return
+		return model.Container{}, image{}, false
 	}
 	c.SourceID = src
 	w.mu.Lock()
 	w.sources[dockerID] = src
 	w.mu.Unlock()
-	w.reg.Upsert(c)
 
 	if c.State == model.StateRunning || c.State == model.StateRestarting {
 		w.startReader(ctx, c)
 	}
+	return c, image{name: c.Image, id: res.Container.Image}, true
 }
 
 func (w *Watcher) startReader(ctx context.Context, c model.Container) {
@@ -317,7 +413,7 @@ func (w *Watcher) stopReader(dockerID string) {
 
 // follow streams a container's logs into the pipeline, resuming after the stored checkpoint.
 func (w *Watcher) follow(ctx context.Context, c model.Container) {
-	since, err := w.store.Checkpoint(ctx, c.SourceID)
+	since, err := w.sink.Checkpoint(ctx, c.SourceID)
 	if err != nil {
 		w.log.Warn("docker: read checkpoint", "name", c.Name, "err", err)
 	}
@@ -345,7 +441,7 @@ func (w *Watcher) follow(ctx context.Context, c model.Container) {
 		if !since.IsZero() && !ts.After(since) {
 			return nil // already stored before a restart
 		}
-		return w.pipe.Submit(ctx, ingest.RawLine{SourceID: c.SourceID, TS: ts, Stream: stream, Line: string(msg)})
+		return w.sink.Submit(ctx, ingest.RawLine{SourceID: c.SourceID, TS: ts, Stream: stream, Line: string(msg)})
 	}
 	paced := &PacedReader{R: rc, Interval: 25 * time.Millisecond}
 	if c.Tty {

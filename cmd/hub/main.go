@@ -23,6 +23,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/demo"
 	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/ingest"
 	"github.com/kidyoh/tailbee/internal/metrics"
 	"github.com/kidyoh/tailbee/internal/model"
@@ -53,10 +54,14 @@ func main() {
 		err = healthcheck()
 	case "reset-password":
 		err = resetPassword(os.Args[2:])
+	case "agent":
+		err = runAgent(os.Args[2:])
+	case "hosts":
+		err = runHosts(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Println("usage: tailbee [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
+		fmt.Println("usage: tailbee [serve|agent|hosts token|openapi|healthcheck|reset-password USER|version]\n\n  serve     run the hub (default)\n  agent     ship this host's container logs to a hub (tailbee agent -h)\n  hosts     create a join token for a new host (tailbee hosts token -h)\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
@@ -300,18 +305,22 @@ func serve() error {
 	pipeDone := make(chan struct{})
 	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
 
+	// Agents on other hosts feed the same registry, pipeline and engine.
+	fleetHub := fleet.NewHub(store, reg, pipe, engine, log)
+
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
-		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb}
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb,
+		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image()}
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
 		self, _ := os.Hostname() // the short container ID when running in Docker
-		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, reg, store, pipe, log)
+		sink := &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine}
+		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, sink, log)
 		if err != nil {
 			log.Warn("docker: client init failed; live discovery disabled", "err", err)
 		} else {
 			deps.DockerStatus = func() *docker.Status { s := w.Status(); return &s }
-			w.SetEventRecorder(engine)
 			watcherDone = make(chan struct{})
 			go func() { w.Run(ctx); close(watcherDone) }()
 		}

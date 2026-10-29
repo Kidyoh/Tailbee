@@ -38,6 +38,9 @@ func New(deps api.Deps) http.Handler {
 		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
 		mux.HandleFunc("/debug/pprof/heap", pprof.Index)
 	}
+	if deps.Fleet != nil {
+		mux.Handle("/api/v1/agent/", deps.Fleet.Handler())
+	}
 	mux.Handle("/", web.Handler())
 	var h http.Handler = mux
 	if deps.Auth != nil {
@@ -46,7 +49,7 @@ func New(deps api.Deps) http.Handler {
 	if deps.Sandbox != nil {
 		h = deps.Sandbox.Guard(h)
 	}
-	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(h))))
+	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(api.WithRequest(h)))))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

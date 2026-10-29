@@ -77,7 +77,7 @@ func Open(dir string, log *slog.Logger) (*Store, error) {
 		sources: map[int64]model.Container{},
 		byExt:   map[string]int64{},
 	}
-	if _, err := meta.Exec(metaSchema + intelSchema + authSchema); err != nil {
+	if _, err := meta.Exec(metaSchema + intelSchema + authSchema + fleetSchema); err != nil {
 		meta.Close()
 		return nil, fmt.Errorf("meta schema: %w", err)
 	}

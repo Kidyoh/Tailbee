@@ -15,6 +15,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/anomaly"
 	"github.com/kidyoh/tailbee/internal/auth"
 	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/ingest"
 	"github.com/kidyoh/tailbee/internal/registry"
 	"github.com/kidyoh/tailbee/internal/sandbox"
@@ -45,6 +46,9 @@ type Deps struct {
 	Alerts       *alerts.Manager    // nil disables alert delivery
 	Auth         *auth.Service      // nil: no authentication endpoints (tests, spec)
 	Sandbox      *sandbox.Sandbox   // non-nil when running as the public demo
+	Fleet        *fleet.Hub         // agents on other hosts; nil disables multi-host
+	PublicURL    string             // configured public address (for join commands)
+	Image        string             // container image for join commands
 	Log          *slog.Logger
 	Now          func() time.Time
 }
@@ -110,4 +114,5 @@ func (s *Server) register(api huma.API) {
 	s.registerAnomalies(api)
 	s.registerAlerts(api)
 	s.registerAuth(api)
+	s.registerHosts(api)
 }

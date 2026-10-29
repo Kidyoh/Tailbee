@@ -85,7 +85,7 @@ func startHub(t *testing.T, dir string) *harness {
 	}
 	reg := registry.New()
 	pipe := ingest.NewPipeline(ingest.Config{FlushInterval: 20 * time.Millisecond}, store, ingest.NewHub(), ingest.NewMeter(), slog.Default())
-	w, err := docker.New(docker.Options{Backfill: 1000}, reg, store, pipe, slog.Default())
+	w, err := docker.New(docker.Options{Backfill: 1000}, &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe}, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
