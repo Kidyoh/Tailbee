@@ -11,3 +11,4 @@ web/test-results/
 web/playwright-report/
 .DS_Store
 web/e2e/.auth/
+/dist-local/
