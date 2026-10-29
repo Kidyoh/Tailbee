@@ -1,0 +1,107 @@
+export const metadata = { title: "Streaming guide", description: "Consume Koozle's live tail and live metrics over Server-Sent Events.", alternates: { canonical: "/docs/api/streaming" } };
+
+# Streaming guide
+
+Two endpoints stream over [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html): the **live tail** and **live metrics**. Both need the same authentication as the rest of the API.
+
+| Endpoint | Events |
+| --- | --- |
+| <Endpoint method="GET" path="/api/v1/stream/logs" /> | `logs`, `dropped`, `ping` |
+| <Endpoint method="GET" path="/api/v1/stream/live" /> | `metrics`, `containers`, `anomaly`, `incident`, `ping` |
+
+## The live tail
+
+```sh
+curl -N -G "$KOOZLE/api/v1/stream/logs" -H "Authorization: Bearer $KOOZLE_TOKEN" \
+  --data-urlencode 'q=level:>=warn container:api*' --data-urlencode 'backfill=100'
+```
+
+```text
+event: logs
+data: {"backfill":true,"entries":[{"id":812301,"ts":"2026-10-29T14:04:58Z","container":"api","level":"error",…}]}
+
+event: logs
+data: {"entries":[{"id":812345,"ts":"2026-10-29T14:05:03Z","container":"api","level":"warn",…}]}
+
+event: ping
+data: {"ts":"2026-10-29T14:05:18Z"}
+```
+
+1. First comes **recent history**: one `logs` event with `"backfill": true` and up to `backfill` lines matching `q`. A `since`/`until` in the query only affects this part.
+2. Then **new lines** as they arrive, in batches.
+3. A **`ping`** every 15 seconds keeps proxies and clients from timing out.
+4. If your client reads too slowly, Koozle skips lines for it and sends **`dropped`** with how many. They are still stored: fetch them with a [search](/docs/api/logs).
+
+The `q` filter uses the live-tail matcher: text matches anywhere in the line ([details](/docs/search#words-history-and-the-live-tail)).
+
+## Live metrics
+
+`/api/v1/stream/live` drives the overview: a **`metrics`** event every second (log rate, error rate, per-container rates), **`containers`** when containers start, stop or change, and **`anomaly`** and **`incident`** events as they open, update and resolve.
+
+## Clients
+
+<Tabs items={["JavaScript", "Python", "Browser"]} group="lang">
+<Tab>
+
+The browser's `EventSource` can't send an `Authorization` header, so in Node read the stream with `fetch`:
+
+```js title="tail.mjs"
+const url = new URL("/api/v1/stream/logs", process.env.KOOZLE);
+url.searchParams.set("q", "level:>=error");
+
+const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.KOOZLE_TOKEN}` } });
+let buf = "";
+for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+  buf += chunk;
+  let i;
+  while ((i = buf.indexOf("\n\n")) >= 0) {
+    const frame = buf.slice(0, i);
+    buf = buf.slice(i + 2);
+    const event = /^event: (.*)$/m.exec(frame)?.[1];
+    const data = /^data: (.*)$/m.exec(frame)?.[1];
+    if (event === "logs") for (const e of JSON.parse(data).entries) console.log(e.ts, e.container, e.message);
+  }
+}
+```
+
+</Tab>
+<Tab>
+
+```python title="tail.py"
+import json, os, requests
+
+res = requests.get(
+    os.environ["KOOZLE"] + "/api/v1/stream/logs",
+    params={"q": "level:>=error"},
+    headers={"Authorization": "Bearer " + os.environ["KOOZLE_TOKEN"]},
+    stream=True,
+)
+event = None
+for line in res.iter_lines(decode_unicode=True):
+    if line.startswith("event: "):
+        event = line[7:]
+    elif line.startswith("data: ") and event == "logs":
+        for e in json.loads(line[6:])["entries"]:
+            print(e["ts"], e["container"], e["message"])
+```
+
+</Tab>
+<Tab>
+
+On a page served by Koozle itself (same origin), the session cookie is sent automatically, so `EventSource` works directly:
+
+```js
+const es = new EventSource("/api/v1/stream/logs?q=" + encodeURIComponent("level:error"));
+es.addEventListener("logs", (m) => {
+  for (const e of JSON.parse(m.data).entries) console.log(e.container, e.message);
+});
+```
+
+`EventSource` reconnects on its own after a network error.
+
+</Tab>
+</Tabs>
+
+<Callout type="tip" title="Behind a reverse proxy">
+  Streams need buffering turned off. See [Reverse proxies & HTTPS](/docs/reverse-proxy#check-the-streams).
+</Callout>

@@ -1,0 +1,53 @@
+export const metadata = { title: "Introduction", alternates: { canonical: "/docs" } };
+
+<DocsHero title="Koozle documentation">Container logs that explain themselves: install it, use it, run it and script it.</DocsHero>
+
+Koozle is a self-hosted log intelligence platform for Docker. One container with read-only access to the Docker socket gives you a live, searchable and persistent view of every container's logs. It also learns what normal looks like, so it can tell you when something breaks and what happened around it.
+
+It is a single static binary of about 20 MB with the web UI and SQLite built in. There is no database to run, no agent to deploy and no config file to write before the first log line appears.
+
+<Cards>
+  <Card href="/docs/quickstart" title="Quickstart" tint="yellow">Running in thirty seconds with Docker, Compose or a single binary.</Card>
+  <Card href="/docs/search" title="Search & query language" tint="mint">Every term explained, with a playground that runs in your browser.</Card>
+  <Card href="/docs/anomalies" title="Anomalies & incidents" tint="peach">How Koozle decides something is wrong, with a live simulator.</Card>
+  <Card href="/docs/api" title="API" tint="sky">REST and Server-Sent Events, with a request builder for every endpoint.</Card>
+</Cards>
+
+## What it does
+
+- **Live logs.** A real-time tail of every container, discovered automatically, merged or side by side, smooth at 100,000+ lines.
+- **Search everything.** Every line is stored with configurable retention and searchable with a small query language: full text, levels, JSON and logfmt fields, number comparisons, regex and time ranges.
+- **Patterns.** Each line is clustered into a template as it arrives, so a million lines read as a short list and new messages stand out.
+- **Anomalies and incidents.** Learned baselines catch error spikes, surging or brand-new error patterns, silent containers, restart loops, OOM kills and crashes, and group them into incidents with the container events (starts, exits, restarts) around them.
+- **Alerts.** Rules on any query or on incidents, delivered to Slack, Discord, Telegram, email or a signed webhook, rehearsed against the last seven days before you save them.
+- **Accounts and API.** Sign-in by default, admin and viewer roles, API tokens, reverse-proxy authentication, Prometheus metrics, and a REST API for everything the UI does.
+
+## How it fits together
+
+Click or hover a box to see what it does.
+
+<Architecture />
+
+Lines flow from the Docker socket (or the demo simulator) through the ingest pipeline, which parses them, assigns each a template and feeds per-minute counts to the anomaly engine. Lines are stored in one SQLite file per day, so retention is a file delete. The same binary serves the API, the live streams and the UI.
+
+## Compared with a live log viewer
+
+Live log viewers such as Dozzle read logs from Docker on demand and keep nothing themselves. Koozle keeps the same one-command setup and adds:
+
+| Capability | Live log viewer | Koozle |
+| --- | --- | --- |
+| Live tail of every container | Yes | Yes |
+| History after a container is removed | No | Yes, with retention by age, size and container |
+| Search | Within what Docker still has | Full text and structured fields over all history |
+| Patterns, anomalies, incidents | No | Yes |
+| Alerts | Varies | Query and incident rules, five channel types |
+| Multiple hosts, Kubernetes | Often | Not yet: on the roadmap |
+| Start, stop or exec into containers | Often | Not yet: Koozle only reads |
+
+## Where to go next
+
+<Cards cols={3}>
+  <Card href="/docs/demo" title="Try the demo">A simulated shop with an incident every ten minutes.</Card>
+  <Card href="/docs/configuration" title="Configuration">Every setting, and a builder for your Compose file.</Card>
+  <Card href="/docs/security" title="Security">Accounts, roles, tokens and exposing Koozle safely.</Card>
+</Cards>

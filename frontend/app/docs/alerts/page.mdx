@@ -1,0 +1,135 @@
+export const metadata = { title: "Alerts", description: "Alert rules, channels, quiet hours, grouping and signed webhooks.", alternates: { canonical: "/docs/alerts" } };
+
+# Alerts
+
+Rules decide **when**; channels decide **where**. Koozle evaluates query rules every 30 seconds, sends incident rules the moment an incident opens or escalates, and keeps every notification in a history with its delivery status.
+
+<Screenshot src="/screenshots/alerts-builder-light.png" alt="The alert rule builder replaying the last seven days" caption="While you edit a rule, the builder replays the last seven days and shows when it would have fired." />
+
+## Rule kinds
+
+<Tabs items={["Query rule", "Incident rule"]}>
+<Tab>
+
+Count the lines matching any [query](/docs/search) over a window and compare with a threshold.
+
+| Setting | Meaning |
+| --- | --- |
+| **Query** | e.g. `level:>=error container:api` |
+| **Comparator and threshold** | `>`, `>=`, `<` or `<=`, e.g. more than 40 |
+| **Window** | the time the count covers; at least 1 minute (e.g. 5 minutes) |
+| **Severity** | what the notification says: low, medium (default), high or critical |
+
+Use `<` to catch silence: `container:worker "job completed"` fewer than 1 in 15 minutes. When a firing rule drops back under its threshold, Koozle sends a **recovered** notification.
+
+</Tab>
+<Tab>
+
+Notify when an [incident](/docs/anomalies) opens at or above a **minimum severity** (high by default), and again if it escalates. The message carries the incident's title, summary and a link to it.
+
+This is the "tell me when something is wrong" rule: one rule covers every container and every kind of anomaly.
+
+</Tab>
+</Tabs>
+
+Every rule also has:
+
+- **Channels** to send to (one or more).
+- **Cooldown** (default 15 minutes): while a rule keeps firing, it notifies at most once per cooldown.
+- **Quiet hours:** a start and end time in a time zone, which may wrap midnight. Notifications during quiet hours are recorded in history as suppressed. **Critical alerts still go out.**
+
+Alerts for the same channel that fire within 5 seconds of each other are **grouped into one message**.
+
+## Channels
+
+| Channel | Settings | Kept secret |
+| --- | --- | --- |
+| **Slack** | `webhook_url` (incoming webhook) | the URL |
+| **Discord** | `webhook_url` | the URL |
+| **Telegram** | `bot_token`, `chat_id`, optional `api_url` | the bot token |
+| **Email (SMTP)** | `host`, `port`, `from`, `to`, optional `username`, `password`, `tls` | the password |
+| **Webhook** | `url`, optional `secret`, `header_name`, `header_value` | the secret and header value |
+
+Secret values are encrypted at rest with AES-256-GCM and never returned by the API (see [Security](/docs/security#alert-credentials)). Every channel has a **Send test** button.
+
+<Screenshot src="/docs/alerts-channels.png" alt="Alert channels" />
+
+## Webhooks
+
+A webhook channel POSTs the alert as JSON with `Content-Type: application/json` and `User-Agent: Koozle-Alerts/1`:
+
+```json title="POST https://your-endpoint.example.com"
+{
+  "title": "Error spike in api",
+  "body": "api logged 312 errors in a minute; it normally logs about 4.0.",
+  "severity": "high",
+  "status": "firing",
+  "url": "https://logs.example.com/incidents/36",
+  "value": 312,
+  "ts": "2026-10-29T14:05:12Z",
+  "incidentId": 36
+}
+```
+
+| Field | |
+| --- | --- |
+| `status` | `firing`, `resolved` or `test` |
+| `severity` | `low`, `medium`, `high` or `critical` |
+| `url` | a link into Koozle; set [`KOOZLE_PUBLIC_URL`](/docs/configuration) so it points somewhere reachable |
+| `value` | the count that fired a query rule |
+| `rule` | the rule's name (query rules) |
+| `incidentId` | the incident (incident rules) |
+
+### Verifying the signature
+
+With a **secret** set, Koozle adds `X-Koozle-Signature: sha256=<hex>`: an HMAC-SHA256 of the raw body with the secret as key. Compute it over the bytes you received, before parsing the JSON, and compare in constant time.
+
+<WebhookVerifier />
+
+<Tabs items={["Node.js", "Python", "Go"]} group="lang">
+<Tab>
+
+```js
+import crypto from "node:crypto";
+
+export function verify(rawBody, header, secret) {
+  const want = "sha256=" + crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  return header && header.length === want.length && crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));
+}
+```
+
+</Tab>
+<Tab>
+
+```python
+import hashlib, hmac
+
+def verify(raw_body: bytes, header: str, secret: str) -> bool:
+    want = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, header or "")
+```
+
+</Tab>
+<Tab>
+
+```go
+func verify(body []byte, header, secret string) bool {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(want), []byte(header))
+}
+```
+
+</Tab>
+</Tabs>
+
+## History
+
+**Alerts → History** lists every notification: firing, resolved, suppressed or test, with its delivery status. It is also available as <Endpoint method="GET" path="/api/v1/alerts/history" />.
+
+<Screenshot src="/docs/alerts-history.png" alt="Alert history" />
+
+## Managing alerts as code
+
+Rules and channels are ordinary API resources, so you can keep them in a script. See the [Alerts API](/docs/api/alerts); <Endpoint method="POST" path="/api/v1/alerts/preview" /> replays a rule over history without saving it.

@@ -1,0 +1,88 @@
+export const metadata = { title: "Configuration", description: "Every Koozle setting, as environment variables or config.yaml, with a builder.", alternates: { canonical: "/docs/configuration" } };
+
+# Configuration
+
+Everything has a default, so most installs set nothing at all. Settings come from **environment variables** (`KOOZLE_*`) and, optionally, a **YAML file**; environment variables win.
+
+## Build your configuration
+
+Pick what you need and copy the result as a Compose file, a `docker run` command, an env file or a `config.yaml`.
+
+<ConfigBuilder />
+
+## Every setting
+
+<EnvTable />
+
+Durations accept `s`, `m`, `h`, `d` and `w` (`90s`, `12h`, `7d`, `2w`). Sizes accept `KB`, `MB`, `GB` and `TB` (binary units, so `5GB` is 5 GiB). Booleans accept `true`/`false`, `1`/`0`.
+
+## The config file
+
+Koozle reads `./config.yaml` if it exists, or the file named by `KOOZLE_CONFIG`. A file named explicitly must exist; the default one is optional. Per-container [retention rules](/docs/retention#per-container-rules) can only be set here.
+
+```yaml title="config.yaml"
+addr: ":7070"
+public_url: ""         # e.g. https://logs.example.com, used for links in alert notifications
+data_dir: ./data
+log_level: info        # debug | info | warn | error
+log_format: text       # text | json
+
+docker:
+  enabled: true
+  host: ""             # defaults to DOCKER_HOST or the local socket
+  backfill: 500        # lines read from a container's existing log the first time it's seen
+  ignore_label: koozle.ignore
+
+demo:
+  enabled: false
+  period: 10m          # one scripted incident per period
+  backfill: 1h         # history generated on first start
+
+retention:
+  max_age: 7d
+  max_size: 5GB        # oldest day files are dropped first
+  rules:               # per-container / per-label limits
+    - label: "com.docker.compose.project=ci-*"
+      max_age: 24h
+    - container: "noisy-*"
+      max_age: 6h
+
+auth:
+  mode: local            # local | proxy | none
+  session_ttl: 30d
+  admin_user: admin      # with admin_password: created on first start (skips the setup page)
+  admin_password: ""
+  metrics_public: false  # /metrics needs an API token unless true
+  trusted_proxies: ["127.0.0.1/32", "::1/128"]
+  proxy:                 # mode: proxy, a reverse proxy authenticates users
+    header: Remote-User
+    default_role: viewer
+    admins: []
+
+# Encrypts alert channel credentials at rest. Leave empty to generate data_dir/secret.key;
+# set it (or KOOZLE_SECRET_KEY) to keep the key out of the data volume.
+secret_key: ""
+```
+
+To use it with Docker, mount it and point Koozle at it:
+
+```sh
+docker run … -v ./config.yaml:/config.yaml:ro -e KOOZLE_CONFIG=/config.yaml ghcr.io/kidyoh/koozle:latest
+```
+
+## Invalid settings
+
+Koozle refuses to start on a value it cannot parse and names every bad setting at once, for example:
+
+```text
+koozle: invalid environment: KOOZLE_RETENTION: invalid duration "a week"; KOOZLE_AUTH: must be local, proxy or none (got "oidc")
+```
+
+## Ignoring containers
+
+Give a container the label `koozle.ignore` (any value except `false`) and Koozle does not tail it. Koozle skips its own container automatically.
+
+```yaml
+labels:
+  koozle.ignore: "true"
+```

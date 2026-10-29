@@ -1,0 +1,99 @@
+export const metadata = { title: "API overview", description: "Authenticate, page through results and handle errors in Koozle's REST API.", alternates: { canonical: "/docs/api" } };
+
+# API overview
+
+Everything the UI does is a REST endpoint under `/api/v1`, described by an OpenAPI document, plus Server-Sent Events under `/api/v1/stream`. Your instance serves the spec at `/api/v1/openapi.json` and interactive docs at `/api/v1/docs`.
+
+<Cards cols={3}>
+  <Card href="/docs/api/logs" title="Logs & search" tint="mint">Search, histograms, fields, context.</Card>
+  <Card href="/docs/api/stream" title="Live streams" tint="lilac">The live tail and live metrics over SSE.</Card>
+  <Card href="/docs/api/alerts" title="Alerts" tint="peach">Rules, channels, previews, history.</Card>
+</Cards>
+
+## Authentication
+
+Create a token under **Settings → API tokens** and send it as a Bearer token. A token acts with its owner's role (viewer or admin), can expire, and is shown only once.
+
+```sh
+export KOOZLE=http://localhost:7070
+export KOOZLE_TOKEN=kzl_…
+
+curl -s "$KOOZLE/api/v1/containers" -H "Authorization: Bearer $KOOZLE_TOKEN"
+```
+
+In the browser, the UI uses the `koozle_session` cookie set by <Endpoint method="POST" path="/api/v1/auth/login" /> instead. Endpoints marked **public** in this reference need neither; those marked **admin only** need an admin's token or session.
+
+## Your first search
+
+```sh
+curl -s -G "$KOOZLE/api/v1/logs/search" \
+  -H "Authorization: Bearer $KOOZLE_TOKEN" \
+  --data-urlencode 'q=level:error container:api since:1h' \
+  --data-urlencode 'limit=50'
+```
+
+```json
+{
+  "entries": [
+    { "id": 812345, "ts": "2026-10-29T14:04:31.212Z", "container": "api", "level": "error", "stream": "stderr",
+      "message": "{\"level\":\"error\",\"msg\":\"unhandled exception: assignment to entry in nil map\",…}",
+      "fields": { "msg": "unhandled exception: assignment to entry in nil map", "status": "500" },
+      "requestId": "77ac03be", "sourceId": 3 }
+  ],
+  "next": "eyJ0cyI6…",
+  "scanned": 1284,
+  "tookMs": 12.4,
+  "truncated": false
+}
+```
+
+The `q` parameter is the [query language](/docs/search). `from` and `to` (RFC 3339) bound the range too; when both they and the query's `since`/`until` are set, the narrower range wins. A query error names the span of the bad term, which is how the UI underlines it.
+
+## Pagination
+
+Search returns newest lines first. When there are more, `next` holds a cursor: pass it back as `cursor` with the same query to get the next, older page. No `next` means you have everything.
+
+```sh
+curl -s -G "$KOOZLE/api/v1/logs/search" -H "Authorization: Bearer $KOOZLE_TOKEN" \
+  --data-urlencode 'q=level:error' --data-urlencode "cursor=$NEXT"
+```
+
+## Errors
+
+Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457) with `Content-Type: application/problem+json`:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "invalid query",
+  "errors": [{ "message": "unknown level \"critical-ish\"", "location": "query.q", "value": { "pos": 0, "end": 18 } }]
+}
+```
+
+| Status | Means |
+| --- | --- |
+| `400` / `422` | the request or query is invalid; `errors` says where and why |
+| `401` | no valid session or token |
+| `403` | the action needs the admin role, or a cross-site request was refused |
+| `404` | no such object |
+| `429` | too many failed sign-ins; wait for `Retry-After` |
+
+## Writes from scripts
+
+Requests that change something work with a Bearer token from anywhere. With the session cookie, they must come from Koozle's own pages ([why](/docs/security#cross-site-requests)).
+
+```sh
+curl -s -X POST "$KOOZLE/api/v1/alerts/rules" \
+  -H "Authorization: Bearer $KOOZLE_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"API errors","kind":"query","query":"level:>=error container:api","comparator":">","threshold":40,"windowSec":300,"severity":"high","channelIds":[1],"enabled":true}'
+```
+
+## Generating a client
+
+```sh
+curl -s "$KOOZLE/api/v1/openapi.json" -o koozle.json
+npx openapi-typescript koozle.json -o koozle.d.ts      # TypeScript types
+```
+
+Any OpenAPI 3.1 generator works; Koozle's own UI uses types generated this way.

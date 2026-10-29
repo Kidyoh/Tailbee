@@ -1,0 +1,133 @@
+export const metadata = { title: "Security & accounts", description: "Sign-in, roles, API tokens, proxy authentication, encrypted credentials and the Docker socket.", alternates: { canonical: "/docs/security" } };
+
+# Security & accounts
+
+Logs are full of things that should not be public. Koozle requires sign-in by default, and a fresh instance can only be claimed by someone who can read its server log.
+
+## Authentication modes
+
+<Tabs items={["local (default)", "proxy", "none"]}>
+<Tab>
+
+Accounts are stored in Koozle.
+
+- The **first admin** is created on the setup page with a one-time code (`XXXXX-XXXXX`) that Koozle prints in its log. Or set `KOOZLE_ADMIN_PASSWORD` (and `KOOZLE_ADMIN_USER`) to create it at startup.
+- Admins add more users under **Settings → Users**, with a generated password to hand over.
+
+<Screenshot src="/docs/settings-users.png" alt="Managing users in settings" />
+
+</Tab>
+<Tab>
+
+A reverse proxy (Authelia, Authentik, oauth2-proxy…) signs users in and passes the username in a header. See [proxy authentication](/docs/reverse-proxy#proxy-authentication).
+
+```sh
+KOOZLE_AUTH=proxy
+KOOZLE_TRUSTED_PROXIES=172.18.0.0/16      # where the proxy connects from
+KOOZLE_AUTH_PROXY_HEADER=Remote-User       # default
+KOOZLE_AUTH_PROXY_DEFAULT_ROLE=viewer      # role for users seen for the first time
+KOOZLE_AUTH_PROXY_ADMINS=alice,bob         # always admins
+```
+
+Requests that don't come from a trusted address get `401`, so the header cannot be forged by going around the proxy.
+
+</Tab>
+<Tab>
+
+```sh
+KOOZLE_AUTH=none
+```
+
+No sign-in at all. Only for use behind another gateway that already restricts access; Koozle logs a warning at startup.
+
+</Tab>
+</Tabs>
+
+## Roles
+
+| | Viewer | Admin |
+| --- | --- | --- |
+| Live logs, search, patterns, anomalies, incidents, overview | ✓ | ✓ |
+| Save searches; manage own password, sessions and API tokens | ✓ | ✓ |
+| Create and edit alert rules and channels | | ✓ |
+| Resolve incidents, mark anomalies expected | | ✓ |
+| Start or stop demo mode | | ✓ |
+| Manage users | | ✓ |
+
+The server enforces this on every request; the UI hides or disables what you can't do. There is always at least one active admin: the last one can't be demoted, disabled or deleted.
+
+## Passwords and sessions
+
+- Passwords are hashed with **argon2id** (19 MiB, t=2, p=1). The minimum is 10 characters, with no composition rules.
+- Failed sign-ins are **rate-limited per client address**: after 5 failures, each attempt waits 1 s, 2 s, 4 s… up to 15 minutes, and the server answers `429` with `Retry-After`.
+- Sessions are random 256-bit tokens in an `HttpOnly`, `SameSite=Lax` cookie, `Secure` over HTTPS. Only a hash is stored. They last 30 days (`KOOZLE_SESSION_TTL`), extended while in use.
+- Changing your password signs out your other sessions. Disabling a user, or an admin setting their password, signs them out everywhere.
+- **Settings → Account** lists your sessions with device and address, and signs out one or all others.
+
+<Screenshot src="/docs/settings-account.png" alt="Account settings with sessions" />
+
+### Forgot the admin password?
+
+```sh
+docker exec koozle /koozle reset-password admin
+```
+
+This prints a new random password once, makes the user an enabled admin and signs them out everywhere. If the user doesn't exist, it is created.
+
+## API tokens
+
+Each user can create tokens under **Settings → API tokens**. A token (`kzl_…`, 256-bit) acts with its owner's role, can expire, and is shown once; only its hash is stored, along with when it was last used.
+
+```sh
+curl -H "Authorization: Bearer kzl_…" http://localhost:7070/api/v1/containers
+```
+
+Tokens also let Prometheus scrape `/metrics`. See the [API overview](/docs/api#authentication).
+
+<Screenshot src="/docs/settings-tokens.png" alt="API tokens in settings" />
+
+## Cross-site requests
+
+Requests that change something and rely on ambient credentials (the session cookie, a proxy's header, or no auth at all) must come from Koozle's own pages. Koozle checks Fetch Metadata (`Sec-Fetch-Site`) and falls back to `Origin`. Requests with a Bearer token are exempt, since browsers never send those on their own.
+
+## Alert credentials
+
+Channel secrets (webhook URLs, bot tokens, SMTP passwords, HMAC secrets) are encrypted with **AES-256-GCM** before they reach the database, and the API never returns them.
+
+- The key comes from `KOOZLE_SECRET_KEY` (base64 of 32 bytes, or a passphrase hashed with SHA-256), or from `secret.key` (mode 0600), generated in the data directory on first start.
+- Setting the environment variable keeps the key **out of the data volume and its backups**. A key file next to the database only protects copies of the database made without it.
+- With a wrong or missing key, affected channels are skipped with a warning and must be re-entered; nothing else fails.
+
+## The Docker socket
+
+Koozle only makes read calls to Docker, but a socket mount is powerful:
+
+- **`:ro` does not make the Docker API read-only.** It only stops the socket file being replaced. For a real guarantee, put a socket proxy in front and point Koozle at it:
+
+```yaml title="docker-compose.yml"
+services:
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+  koozle:
+    image: ghcr.io/kidyoh/koozle:latest
+    environment:
+      KOOZLE_DOCKER_HOST: tcp://socket-proxy:2375
+```
+
+- **Unprivileged:** the image runs as root by default because the socket is root-owned. To run as the built-in non-root user instead:
+
+```sh
+docker run … --user 65532 --group-add "$(stat -c %g /var/run/docker.sock)" ghcr.io/kidyoh/koozle:latest
+```
+
+## Exposing Koozle
+
+- Put it behind **HTTPS** as soon as it leaves localhost. See [Reverse proxies & HTTPS](/docs/reverse-proxy).
+- Set `KOOZLE_PUBLIC_URL` so links in alerts point to the right place.
+- Public without sign-in: only `/healthz`, the UI's static files, `/api/v1/auth/status`, `login` and `setup`, and the OpenAPI document. Everything else, including the live streams and `/metrics`, needs a session or a token.
+- Koozle has **no telemetry**. Its only outbound requests are the alert notifications you configure.

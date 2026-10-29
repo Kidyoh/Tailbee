@@ -1,0 +1,67 @@
+export const metadata = { title: "Upgrading & uninstalling", alternates: { canonical: "/docs/upgrading" } };
+
+# Upgrading & uninstalling
+
+Everything Koozle keeps lives in its data directory (`/data` in the image), so upgrading is replacing the binary or the container and keeping that directory.
+
+## Upgrade
+
+<Tabs items={["Docker", "Compose", "Binary"]} group="install">
+<Tab>
+
+```sh
+docker pull ghcr.io/kidyoh/koozle:latest
+docker rm -f koozle
+docker run -d --name koozle -p 7070:7070 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v koozle-data:/data \
+  ghcr.io/kidyoh/koozle:latest
+```
+
+Use the same `-e` settings as before. The `koozle-data` volume carries your logs, accounts, alert rules and `secret.key` across.
+
+</Tab>
+<Tab>
+
+```sh
+docker compose pull koozle
+docker compose up -d koozle
+```
+
+</Tab>
+<Tab>
+
+Run the installer again; it replaces the binary in place. Then restart Koozle.
+
+```sh
+curl -fsSL https://koozle.dev/install.sh | sh
+```
+
+</Tab>
+</Tabs>
+
+Database changes are applied automatically on start. Readers resume from their checkpoints, so lines logged while Koozle was down are read from Docker's log buffer when it comes back (as long as Docker still has them).
+
+<Callout type="tip" title="Pin a version">
+  For predictable upgrades, use a version tag (`ghcr.io/kidyoh/koozle:1.2`) instead of `latest`, and `KOOZLE_VERSION=1.2.3` with the installer.
+</Callout>
+
+## Check the version
+
+```sh
+docker exec koozle /koozle version
+curl -s localhost:7070/api/v1/info -H "Authorization: Bearer $KOOZLE_TOKEN"
+```
+
+## Uninstall
+
+<Callout type="danger" title="This deletes your stored logs">
+  Removing the volume deletes every stored line, account, alert rule and the encryption key for alert credentials.
+</Callout>
+
+```sh
+docker rm -f koozle
+docker volume rm koozle-data
+```
+
+For the binary, delete it (`/usr/local/bin/koozle` or `~/.local/bin/koozle`) and its data directory (`./data` unless you set `KOOZLE_DATA_DIR`).

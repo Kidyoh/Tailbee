@@ -1,0 +1,45 @@
+export const metadata = { title: "Retention & disk", alternates: { canonical: "/docs/retention" } };
+
+# Retention & disk
+
+Koozle keeps every line until retention removes it. Two global limits apply, whichever is reached first, plus optional rules for individual containers.
+
+| Limit | Default | Setting |
+| --- | --- | --- |
+| Maximum age | 7 days | `KOOZLE_RETENTION` |
+| Maximum disk use | 5 GB | `KOOZLE_RETENTION_SIZE` |
+
+## How much disk you need
+
+Lines take about **400 bytes each, including the search index**, so the default 5 GB holds about 12 million lines.
+
+<DiskCalculator />
+
+The overview shows the real figure for your data under **Storage**.
+
+## How it works
+
+Logs are stored in **one SQLite file per UTC day** (`logs-20261029.db`), so retention drops whole files instead of deleting rows: it is instant and leaves nothing to vacuum.
+
+- **By age:** a day's file is dropped once the whole day is older than the limit, so up to one extra day can remain.
+- **By size:** when the data directory exceeds the cap, the oldest days are dropped first. The file for today is never dropped, so a single very busy day can briefly exceed the cap.
+- Older pattern counts, patterns not seen since, container events, finished anomalies and incidents, and alert history are removed by the same age limit.
+
+## Per-container rules
+
+Keep less of the noisy ones. Rules go in [`config.yaml`](/docs/configuration#the-config-file) and match a container by **name** or **label**, with `*` wildcards; a label without `=value` matches any container that has it. Rules can only shorten retention: the global limits still apply.
+
+```yaml title="config.yaml"
+retention:
+  max_age: 14d
+  max_size: 20GB
+  rules:
+    - label: "com.docker.compose.project=ci-*"   # CI runs: one day
+      max_age: 24h
+    - container: "noisy-*"                        # chatty sidecars: six hours
+      max_age: 6h
+```
+
+<Callout type="note">
+  Rules are applied every hour and delete matching lines inside the remaining day files. The lines disappear from search straight away; the disk space comes back when that day's file is dropped.
+</Callout>

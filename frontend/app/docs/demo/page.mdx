@@ -1,0 +1,51 @@
+export const metadata = { title: "Demo mode", description: "A simulated five-service shop with a scripted incident every ten minutes.", alternates: { canonical: "/docs/demo" } };
+
+# Demo mode
+
+No containers handy, or want to see an incident without causing one? Demo mode simulates a small shop and plays out a realistic incident every ten minutes.
+
+```sh
+docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
+  -e KOOZLE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/koozle:latest
+```
+
+Sign in as `admin` / `demo-password`. You can also start it from the welcome screen (**Try demo mode**) or toggle it later as an admin, alongside real containers.
+
+## What it simulates
+
+Five services in a Compose project called `demo-shop`, with realistic mixed-format logs and request IDs that flow from one service to the next:
+
+| Container | Image | Logs like |
+| --- | --- | --- |
+| `gateway` | `nginx` | combined access logs, upstream errors |
+| `api` | `koozle-demo/api` | JSON request logs, exceptions |
+| `worker` | `koozle-demo/worker` | logfmt job logs, panics |
+| `db` | `postgres` | lock waits, checkpoints |
+| `cache` | `redis` | evictions, memory warnings |
+
+An hour of history is generated on start (`KOOZLE_DEMO_BACKFILL`), so the charts and baselines have data straight away.
+
+## The incident schedule
+
+Each ten-minute cycle is quiet for its first seven minutes and ten seconds, then an incident builds up in three phases: **latency** (60 s), **errors** (50 s) and a **restart loop** (60 s). Cycles rotate through four scenarios. The schedule is a pure function of the clock, so every demo instance plays the same scenario at the same moment, and backfilled history matches what live data would have looked like.
+
+<DemoClock />
+
+| Scenario | What happens | Severity |
+| --- | --- | --- |
+| **Cascade** | An api deploy, then database lock waits, pool exhaustion across every service, and the worker crash-loops (an OOM kill, then panics). | critical |
+| **Bad deploy** | api `2.5.0-rc` returns 500s ("assignment to entry in nil map", `pricing/coupon.go:88`) and is rolled back at the end of the cycle. Two deploy markers frame the incident. | high |
+| **Memory leak** | Rising "heap usage high" warnings, then GC-pause errors, then one OOM kill and restart (exit 137). | high |
+| **Cache storm** | Eviction pressure, then "OOM command not allowed" errors and api fallbacks to the database, then recovery. | high |
+
+## Tuning it
+
+| Setting | Default | |
+| --- | --- | --- |
+| `KOOZLE_DEMO` | `false` | start demo mode |
+| `KOOZLE_DEMO_PERIOD` | `10m` | length of one cycle; shorter periods compress the incident too |
+| `KOOZLE_DEMO_BACKFILL` | `1h` | history generated on start |
+
+<Callout type="note">
+  Demo containers are flagged as demo data in the UI. Stopping demo mode marks them as exited; their lines stay searchable until retention removes them.
+</Callout>

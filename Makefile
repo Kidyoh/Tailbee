@@ -23,6 +23,7 @@ dev: ## Run the backend in demo mode; run `npm run dev` in web/ for the UI with 
 
 openapi: ## Regenerate the OpenAPI spec and the TypeScript client types
 	go run ./cmd/hub openapi > api/openapi.json
+	cp api/openapi.json frontend/content/openapi.json
 	cd web && npm run gen:api
 
 test: test-go test-web
