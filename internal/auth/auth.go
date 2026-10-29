@@ -54,7 +54,10 @@ type Config struct {
 	MetricsPublic bool
 	// SecureCookie forces the Secure flag; otherwise it is set for HTTPS requests.
 	SecureCookie bool
-	Proxy        ProxyConfig
+	// MaxSessions caps concurrent sessions per user (default MaxSessionsPerUser). The
+	// public demo raises it, since every visitor shares one account.
+	MaxSessions int
+	Proxy       ProxyConfig
 }
 
 // ProxyConfig configures trusted-header authentication.
@@ -351,7 +354,11 @@ func (s *Service) newSession(ctx context.Context, u *storage.User, ip, ua string
 		return "", err
 	}
 	// bound the table: scripts that log in on every run would otherwise pile up sessions
-	return tok, s.store.TrimSessions(ctx, u.ID, MaxSessionsPerUser)
+	limit := s.cfg.MaxSessions
+	if limit <= 0 {
+		limit = MaxSessionsPerUser
+	}
+	return tok, s.store.TrimSessions(ctx, u.ID, limit)
 }
 
 // MaxSessionsPerUser caps concurrent sessions; the least recently used are signed out.

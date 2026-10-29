@@ -27,6 +27,7 @@ import (
 	"github.com/kidyoh/koozle/internal/metrics"
 	"github.com/kidyoh/koozle/internal/model"
 	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/sandbox"
 	"github.com/kidyoh/koozle/internal/secrets"
 	"github.com/kidyoh/koozle/internal/server"
 	"github.com/kidyoh/koozle/internal/storage"
@@ -101,12 +102,18 @@ func healthcheck() error {
 
 // authConfig maps the file/env configuration onto the auth service's.
 func authConfig(cfg config.Config) auth.Config {
-	return auth.Config{
+	c := auth.Config{
 		Mode: cfg.Auth.Mode, SessionTTL: time.Duration(cfg.Auth.SessionTTL),
 		AdminUser: cfg.Auth.AdminUser, AdminPassword: cfg.Auth.AdminPassword, SetupToken: cfg.Auth.SetupCode,
 		MetricsPublic: cfg.Auth.MetricsPublic, SecureCookie: cfg.Auth.SecureCookie,
 		Proxy: auth.ProxyConfig{Header: cfg.Auth.Proxy.Header, Trusted: cfg.Auth.TrustedProxies, DefaultRole: cfg.Auth.Proxy.DefaultRole, Admins: cfg.Auth.Proxy.Admins},
 	}
+	if cfg.Sandbox.Enabled {
+		// The shared demo account is the bootstrap admin, so there is never a setup page,
+		// and every visitor gets a session of their own.
+		c.AdminUser, c.AdminPassword, c.MaxSessions = cfg.Sandbox.User, cfg.Sandbox.Password, sandbox.MaxSessions
+	}
+	return c
 }
 
 // resetPassword recovers access: a new random password for the user, who becomes an
@@ -222,6 +229,22 @@ func serve() error {
 	}
 	go authSvc.Start(ctx)
 
+	// The public demo: one shared account, no outbound alerts, visitors' changes reset.
+	var sb *sandbox.Sandbox
+	if cfg.Sandbox.Enabled {
+		if sb, err = sandbox.New(sandbox.Options{User: cfg.Sandbox.User, Password: cfg.Sandbox.Password, Reset: time.Duration(cfg.Sandbox.Reset)}, store, authSvc, log); err != nil {
+			return err
+		}
+		if err := sb.Reset(ctx); err != nil {
+			return fmt.Errorf("sandbox: %w", err)
+		}
+		go sb.Run(ctx)
+		log.Warn("sandbox: running as a public demo; anyone can sign in", "user", cfg.Sandbox.User, "reset", time.Duration(cfg.Sandbox.Reset))
+		if cfg.Docker.Enabled {
+			log.Warn("sandbox: Docker discovery is on, so visitors will see this host's real container logs; set KOOZLE_DOCKER=false for a public demo")
+		}
+	}
+
 	reg := registry.New()
 	hub := ingest.NewHub()
 	meter := ingest.NewMeter()
@@ -263,7 +286,11 @@ func serve() error {
 	if publicURL == "" {
 		publicURL = "http://" + displayAddr(ln.Addr())
 	}
-	alertMgr := alerts.NewManager(store, nil, publicURL, log)
+	sender := alerts.NewSender()
+	if cfg.Sandbox.Enabled {
+		sender.Disabled = sandbox.DeliveryDisabled
+	}
+	alertMgr := alerts.NewManager(store, sender, publicURL, log)
 	engine.Subscribe(func(n anomaly.Notification) { go alertMgr.OnAnomaly(n) })
 	go engine.Start(ctx)
 	go alertMgr.Start(ctx)
@@ -274,7 +301,7 @@ func serve() error {
 	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
 
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
-		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc}
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb}
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {

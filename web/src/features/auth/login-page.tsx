@@ -1,9 +1,9 @@
-import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, LoaderCircle, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { useLogin } from "@/lib/auth";
+import { useAuthStatus, useLogin } from "@/lib/auth";
 import { AuthLayout, Field } from "./auth-layout";
 
 export function LoginPage() {
@@ -12,18 +12,40 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const err = login.error instanceof ApiError ? login.error : null;
+  const sandbox = useAuthStatus().data?.sandbox;
 
   return (
     <AuthLayout
-      title="Sign in"
-      subtitle="Use your Koozle account."
+      title={sandbox ? "Try the live demo" : "Sign in"}
+      subtitle={sandbox ? "A simulated shop with an incident every ten minutes. Every page works." : "Use your Koozle account."}
       footer={
-        <>
-          Forgot your password? An admin can reset it under Settings → Users, or run{" "}
-          <code className="rounded bg-surface-2 px-1 font-mono text-[11px] text-fg-muted">koozle reset-password &lt;user&gt;</code> on the server.
-        </>
+        sandbox ? undefined : (
+          <>
+            Forgot your password? An admin can reset it under Settings → Users, or run{" "}
+            <code className="rounded bg-surface-2 px-1 font-mono text-[11px] text-fg-muted">koozle reset-password &lt;user&gt;</code> on the server.
+          </>
+        )
       }
     >
+      {sandbox && (
+        <div className="mb-6 rounded-lg border border-accent/30 bg-accent-soft p-4">
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            className="w-full"
+            disabled={login.isPending}
+            onClick={() => login.mutate({ username: sandbox.username, password: sandbox.password })}
+          >
+            {login.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+            Enter the demo
+          </Button>
+          <p className="mt-3 text-xs text-fg-muted">
+            Or sign in below as <code className="font-mono text-fg">{sandbox.username}</code> / <code className="font-mono text-fg">{sandbox.password}</code>.
+            You are an admin here: alerts are recorded but never sent, and changes reset every day.
+          </p>
+        </div>
+      )}
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

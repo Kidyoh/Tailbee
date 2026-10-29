@@ -1,0 +1,21 @@
+name: Demo
+
+# Rebuilds the public demo on Hugging Face after main changes. Needs the HF_TOKEN secret
+# (a write token) and the HF_SPACE variable (e.g. kidyoh/koozle-demo); skipped otherwise.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    if: vars.HF_SPACE != ''
+    steps:
+      - name: Factory rebuild the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::warning::HF_TOKEN secret is not set"; exit 0; fi
+          curl -fsS -X POST -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE/restart?factory=true"

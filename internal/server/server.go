@@ -43,6 +43,9 @@ func New(deps api.Deps) http.Handler {
 	if deps.Auth != nil {
 		h = deps.Auth.Middleware(mux)
 	}
+	if deps.Sandbox != nil {
+		h = deps.Sandbox.Guard(h)
+	}
 	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(h))))
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/kidyoh/koozle/internal/docker"
 	"github.com/kidyoh/koozle/internal/ingest"
 	"github.com/kidyoh/koozle/internal/registry"
+	"github.com/kidyoh/koozle/internal/sandbox"
 	"github.com/kidyoh/koozle/internal/storage"
 	"github.com/kidyoh/koozle/internal/templates"
 )
@@ -43,6 +44,7 @@ type Deps struct {
 	Engine       *anomaly.Engine    // nil disables anomaly endpoints
 	Alerts       *alerts.Manager    // nil disables alert delivery
 	Auth         *auth.Service      // nil: no authentication endpoints (tests, spec)
+	Sandbox      *sandbox.Sandbox   // non-nil when running as the public demo
 	Log          *slog.Logger
 	Now          func() time.Time
 }

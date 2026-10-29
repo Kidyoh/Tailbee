@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kidyoh/koozle/internal/auth"
+	"github.com/kidyoh/koozle/internal/sandbox"
 	"github.com/kidyoh/koozle/internal/storage"
 	"github.com/kidyoh/koozle/internal/storage/sqlite"
 )
@@ -49,9 +50,10 @@ type SessionView struct {
 
 type AuthStatusOutput struct {
 	Body struct {
-		Mode          string `json:"mode" enum:"local,proxy,none"`
-		SetupRequired bool   `json:"setupRequired"`
-		User          *Me    `json:"user,omitempty"`
+		Mode          string        `json:"mode" enum:"local,proxy,none"`
+		SetupRequired bool          `json:"setupRequired"`
+		User          *Me           `json:"user,omitempty"`
+		Sandbox       *sandbox.Info `json:"sandbox,omitempty" doc:"Set on the public demo: the shared account anyone can sign in with"`
 	}
 }
 
@@ -139,6 +141,10 @@ func (s *Server) registerAuth(api huma.API) {
 		if p := auth.FromContext(ctx); p != nil {
 			me := meFrom(p)
 			out.Body.User = &me
+		}
+		if s.Sandbox != nil {
+			info := s.Sandbox.Info()
+			out.Body.Sandbox = &info
 		}
 		return out, nil
 	})
@@ -242,6 +248,9 @@ func (s *Server) registerAuth(api huma.API) {
 			return nil, err
 		}
 		for _, x := range list {
+			if s.Sandbox != nil && x.ID != p.SessionID {
+				continue // visitors share the demo account; don't show each other's devices
+			}
 			out.Body = append(out.Body, SessionView{ID: x.ID, CreatedAt: x.CreatedAt, LastSeen: x.LastSeen, ExpiresAt: x.ExpiresAt, IP: x.IP, UserAgent: x.UserAgent, Current: x.ID == p.SessionID})
 		}
 		return out, nil

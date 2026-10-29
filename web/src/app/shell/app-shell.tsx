@@ -26,6 +26,7 @@ function LazyPalette() {
   ) : null;
 }
 import { SidebarContent } from "./sidebar";
+import { DemoBanner } from "./demo-banner";
 import { TopBar } from "./top-bar";
 
 export function AppShell() {
@@ -75,6 +76,7 @@ function Shell() {
       </D.Root>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <DemoBanner />
         <TopBar />
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={null}>

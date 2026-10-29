@@ -913,6 +913,8 @@ export interface components {
         AuthStatusOutputBody: {
             /** @enum {string} */
             mode: "local" | "proxy" | "none";
+            /** @description Set on the public demo: the shared account anyone can sign in with */
+            sandbox?: components["schemas"]["Info"];
             setupRequired: boolean;
             user?: components["schemas"]["Me"];
         };
@@ -1251,6 +1253,15 @@ export interface components {
             /** @enum {string} */
             action: "opened" | "updated" | "resolved";
             incident: components["schemas"]["Incident"];
+        };
+        Info: {
+            /**
+             * Format: date-time
+             * @description When visitors' changes are next wiped
+             */
+            nextReset: string;
+            password: string;
+            username: string;
         };
         InfoOutputBody: {
             demo: boolean;
