@@ -49,3 +49,37 @@ Each ten-minute cycle is quiet for its first seven minutes and ten seconds, then
 <Callout type="note">
   Demo containers are flagged as demo data in the UI. Stopping demo mode marks them as exited; their lines stay searchable until retention removes them.
 </Callout>
+
+## Hosting a public demo
+
+To let anyone try Koozle without installing it, run demo mode as a **sandbox**:
+
+```sh
+docker run -d -p 7070:7070 \
+  -e KOOZLE_SANDBOX=true -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \
+  ghcr.io/kidyoh/koozle:latest
+```
+
+The sign-in page then offers **Enter the demo**, which signs visitors in to one shared admin account (`demo` / `koozle-demo` by default), so every page works. To keep it safe for everyone:
+
+- **No alert is ever sent.** Notifications are recorded in the history as not sent, and **Send test** says so; Koozle makes no outbound requests for visitors.
+- **The shared account can't be broken:** its password can't be changed, accounts can't be added, edited or removed, other visitors' sessions can't be signed out, and demo mode can't be stopped.
+- **Each visitor sees only their own session**, not other visitors' devices or addresses.
+- **Visitors' changes are wiped** every `KOOZLE_SANDBOX_RESET` (24 hours by default): alert rules, channels, saved searches, API tokens and extra accounts go, and sample rules, channels and searches come back. A restart starts clean too.
+- A banner in the app says it is a public demo.
+
+<Callout type="danger" title="Never on a real host">
+  Keep `KOOZLE_DOCKER=false`. With Docker discovery on, anyone could read your real containers' logs; Koozle warns at startup if you combine the two.
+</Callout>
+
+### On Hugging Face Spaces
+
+[`deploy/huggingface`](https://github.com/kidyoh/koozle/tree/main/deploy/huggingface) has a ready-made Space: a Dockerfile that builds Koozle from GitHub and runs it as a sandbox on the free tier.
+
+<Steps>
+<Step title="Create the Space">On Hugging Face, **New Space**, pick the **Docker** SDK and a blank template, and set it to public.</Step>
+<Step title="Add the two files">Upload `Dockerfile` and `README.md` from `deploy/huggingface`. The Space builds in a few minutes.</Step>
+<Step title="Share the direct address">Use the `https://<user>-<space>.hf.space` address, not the Space page: Koozle refuses to run inside another site's frame, so the preview on the Space page stays blank.</Step>
+</Steps>
+
+Free Spaces sleep after 48 hours without visitors; the next visit wakes it in about half a minute, with a fresh hour of history.

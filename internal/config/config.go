@@ -85,6 +85,14 @@ type Demo struct {
 	Backfill Duration `yaml:"backfill"`
 }
 
+// Sandbox runs Koozle as a public demo (see internal/sandbox).
+type Sandbox struct {
+	Enabled  bool     `yaml:"enabled"`
+	User     string   `yaml:"user"`
+	Password string   `yaml:"password"`
+	Reset    Duration `yaml:"reset"` // how often visitors' changes are wiped
+}
+
 type AuthProxy struct {
 	Header      string   `yaml:"header"`
 	DefaultRole string   `yaml:"default_role"`
@@ -114,6 +122,7 @@ type Config struct {
 	Demo      Demo      `yaml:"demo"`
 	Retention Retention `yaml:"retention"`
 	Auth      Auth      `yaml:"auth"`
+	Sandbox   Sandbox   `yaml:"sandbox"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -130,6 +139,7 @@ func Default() Config {
 		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
 		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
 		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
+		Sandbox:   Sandbox{User: "demo", Password: "koozle-demo", Reset: Duration(24 * time.Hour)},
 	}
 }
 
@@ -227,6 +237,13 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("KOOZLE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
 	list("KOOZLE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
 	str("KOOZLE_SECRET_KEY", &cfg.SecretKey)
+	boolean("KOOZLE_SANDBOX", &cfg.Sandbox.Enabled)
+	str("KOOZLE_SANDBOX_USER", &cfg.Sandbox.User)
+	str("KOOZLE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
+	dur("KOOZLE_SANDBOX_RESET", &cfg.Sandbox.Reset)
+	if cfg.Sandbox.Enabled && cfg.Auth.Mode != "local" {
+		errs = append(errs, "KOOZLE_SANDBOX: needs KOOZLE_AUTH=local (the sandbox signs visitors in with a shared local account)")
+	}
 	switch cfg.Auth.Mode {
 	case "local", "proxy", "none":
 	default:

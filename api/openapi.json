@@ -348,6 +348,10 @@
             ],
             "type": "string"
           },
+          "sandbox": {
+            "$ref": "#/components/schemas/Info",
+            "description": "Set on the public demo: the shared account anyone can sign in with"
+          },
           "setupRequired": {
             "type": "boolean"
           },
@@ -1442,6 +1446,28 @@
         "required": [
           "action",
           "incident"
+        ],
+        "type": "object"
+      },
+      "Info": {
+        "additionalProperties": false,
+        "properties": {
+          "nextReset": {
+            "description": "When visitors' changes are next wiped",
+            "format": "date-time",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "nextReset"
         ],
         "type": "object"
       },

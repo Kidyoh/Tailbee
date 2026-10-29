@@ -379,3 +379,15 @@ func TestSendTest(t *testing.T) {
 		t.Fatalf("body = %s", r.cap.body[0])
 	}
 }
+
+func TestDisabledSenderSendsNothing(t *testing.T) {
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hit = true }))
+	defer srv.Close()
+	s := NewSender()
+	s.Disabled = "deliveries are off"
+	err := s.Send(context.Background(), storage.Channel{Name: "w", Type: "webhook", Config: map[string]string{"url": srv.URL}}, Message{Title: "t"})
+	if err == nil || err.Error() != "deliveries are off" || hit {
+		t.Fatalf("err=%v hit=%v", err, hit)
+	}
+}

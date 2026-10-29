@@ -158,6 +158,7 @@ Everything has a default. Settings come from environment variables, optionally a
 | `KOOZLE_DOCKER_IGNORE_LABEL` | `koozle.ignore` | containers with this label are skipped |
 | `KOOZLE_DEMO` | `false` | start demo mode |
 | `KOOZLE_DEMO_PERIOD` / `KOOZLE_DEMO_BACKFILL` | `10m` / `1h` | incident cycle and generated history |
+| `KOOZLE_SANDBOX` | `false` | public demo: shared admin account on the sign-in page, no alert deliveries, account changes refused, visitors' changes reset every `KOOZLE_SANDBOX_RESET` (`24h`); see [`deploy/huggingface`](deploy/huggingface) |
 | `KOOZLE_PUBLIC_URL` | the listen address | base URL for links in alert notifications |
 | `KOOZLE_AUTH` | `local` | `local` (accounts), `proxy` (trusted reverse-proxy header) or `none` |
 | `KOOZLE_ADMIN_USER` / `KOOZLE_ADMIN_PASSWORD` | `admin` / unset | create this admin on first start instead of using the setup page |

@@ -107,6 +107,9 @@ type Sender struct {
 	HTTP *http.Client
 	// Dial is used for SMTP (overridable in tests).
 	SMTPDial func(addr string) (net.Conn, error)
+	// Disabled, when set, makes every delivery fail with this message instead of sending
+	// anything (the public demo must not make outbound requests for visitors).
+	Disabled string
 }
 
 // NewSender returns a sender with sane timeouts.
@@ -137,6 +140,9 @@ func headline(m Message) string {
 func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 	if err := Validate(c); err != nil {
 		return err
+	}
+	if s.Disabled != "" {
+		return errors.New(s.Disabled)
 	}
 	cfg := c.Config
 	switch c.Type {
