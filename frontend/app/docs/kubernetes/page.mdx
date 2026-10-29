@@ -1,0 +1,58 @@
+export const metadata = { title: "Kubernetes", description: "Collect every pod in a cluster with one kubectl apply, or run the hub in Kubernetes.", alternates: { canonical: "/docs/kubernetes" } };
+
+# Kubernetes
+
+One `kubectl apply` and every pod on every node shows up next to your Docker hosts, with the namespace, workload and labels, and restarts, OOM kills and rollouts as events.
+
+## Add a cluster
+
+On the hub: **Hosts → Add a host**, choose **Many** (one token for all nodes), then the **Kubernetes** tab:
+
+```sh
+kubectl apply -f 'https://logs.example.com/api/v1/agent/kubernetes.yaml?token=tbee_join_…&cluster=prod'
+```
+
+Each node appears on the Hosts page as its own host, named after the node.
+
+The manifest the hub generates contains:
+
+| Object | Why |
+| --- | --- |
+| Namespace `tailbee` | everything in one place; `kubectl delete -f` with the same URL removes it all |
+| ServiceAccount + ClusterRole + binding | `get`, `list`, `watch` on **pods** only, nothing else |
+| Secret | the hub address, the join token, the certificate pin if any |
+| DaemonSet | one agent per node, the control plane included, with the node's `/var/log/pods` mounted **read-only**, a read-only root filesystem and all capabilities dropped except reading the log files |
+
+## What it collects
+
+- **Logs** from the kubelet's files under `/var/log/pods`, the way Fluent Bit and Promtail do, so the API server carries no log traffic. Long lines the runtime split are joined again, and the agent follows the kubelet's log rotation and container restarts without losing lines.
+- **Metadata** from the Kubernetes API, for pods on its own node only:
+  - Containers appear as `pod/container`.
+  - `project` is the namespace, so `project:shop` works.
+  - `service` is the workload (the Deployment behind a ReplicaSet, or the StatefulSet, DaemonSet or Job), so `service:checkout` works.
+  - `host` is the node.
+  - Pod labels are kept and searchable.
+- **Events:**
+  - restarts with their exit code and reason
+  - **OOMKilled**
+  - containers starting
+  - **deploys**: a workload's newest pod running a different image, recorded once per rollout even while old and new pods overlap
+- **Health:** a running container that isn't ready shows as unhealthy; one in `CrashLoopBackOff` shows as restarting, and the anomaly engine catches the restart loop.
+
+Without API access (no RBAC), the agent still ships logs, with the namespace, pod and container taken from the log paths.
+
+## The hub in Kubernetes
+
+`deploy/kubernetes/hub.yaml` runs the hub as a single replica with a persistent volume, a Service, probes and a locked-down security context:
+
+```sh
+kubectl create namespace tailbee
+kubectl -n tailbee create secret generic tailbee-admin --from-literal=password='choose-a-long-one'
+kubectl apply -f https://raw.githubusercontent.com/kidyoh/tailbee/main/deploy/kubernetes/hub.yaml
+```
+
+Agents in the same cluster can use `http://tailbee.tailbee.svc:7070`. The generated manifest then sets the plain-HTTP opt-in, which is common for in-cluster traffic. Put an Ingress with TLS in front for browsers (an example is in the file); turn proxy buffering off for the live tail.
+
+<Callout type="note" title="Tested how">
+  The Kubernetes source is tested against CRI log files written the way the kubelet writes them (including rotation, restarts and split lines) and against a fake Kubernetes API, end to end through a real hub. The generated manifest is checked field by field. A run on a live cluster is next.
+</Callout>

@@ -1,0 +1,88 @@
+export const metadata = { title: "Multiple hosts", description: "One hub, any number of hosts: agents ship other machines' containers to Tailbee.", alternates: { canonical: "/docs/fleet" } };
+
+# Multiple hosts
+
+One hub, any number of hosts. A small agent on each host ships its containers' logs to the hub, where search, patterns, anomalies, incidents and alerts work across all of them. A host is just another dimension: `host:web-2` in any query.
+
+The agent is the same `tailbee` binary and image (`tailbee agent`), so there is nothing extra to download or keep in step.
+
+## Add a host
+
+<Steps>
+<Step title="Create a join command">In the UI: **Hosts → Add a host**. Choose one host or many (a fleet, a Kubernetes cluster) and when the token expires. Or on the hub: `tailbee hosts token`.</Step>
+<Step title="Run it on the host">
+
+<Tabs items={["Docker", "Linux / macOS", "Kubernetes"]} group="install">
+<Tab>
+
+```sh
+docker run -d --name tailbee-agent --restart unless-stopped \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v tailbee-agent:/var/lib/tailbee-agent \
+  -e TAILBEE_HUB=https://logs.example.com \
+  -e TAILBEE_JOIN_TOKEN=tbee_join_… \
+  ghcr.io/kidyoh/tailbee:latest agent
+```
+
+</Tab>
+<Tab>
+
+```sh
+curl -fsSL https://tailbee.uk/install.sh | sh
+sudo tailbee agent install --hub https://logs.example.com --token tbee_join_…
+```
+
+This installs a `tailbee-agent` systemd service (or a container, with `--runtime docker`).
+
+</Tab>
+<Tab>
+
+```sh
+kubectl apply -f 'https://logs.example.com/api/v1/agent/kubernetes.yaml?token=tbee_join_…'
+```
+
+See [Kubernetes](/docs/kubernetes).
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step title="Watch it join">The dialog says "web-2 joined with 12 containers" a second later; its containers appear in the sidebar with their host.</Step>
+</Steps>
+
+## How it works
+
+- **Agents dial out.** An agent connects to the hub over HTTPS. Nothing listens on the agent's side, so hosts behind NAT, firewalls, a corporate proxy, Cloudflare Tunnel or an ingress work as they are.
+- **Nothing is lost.** Lines go in batches (every 250 ms or 1 MiB), and the agent moves on only once the hub has taken a batch. If the hub is unreachable, the agent's queue fills and its log readers pause; Docker keeps the lines meanwhile. A batch resent after a lost answer is recognised and not stored twice.
+- **Exact resume.** The hub keeps each container's checkpoint (its newest stored line). An agent that restarts, or is reinstalled from scratch, resumes exactly after it. No gaps, no duplicates.
+- **Same intelligence.** Remote lines go through the hub's own pipeline: parsing, patterns, baselines, incidents and alerts don't know or care which host a line came from. Agents also report container events (starts, exits with exit codes, restarts, OOM kills, health) and **deploys**: a service that starts on a different image, even the same tag pulled again.
+
+## Security
+
+- **Join tokens** only let a host join. They can be single-use, limited or unlimited, and expire. Only their hash is stored, and the token is shown once.
+- Enrolling exchanges the token for the host's **own credential**. Revoking the host on the Hosts page stops its agent at once; deleting a join token only stops new hosts from joining with it.
+- Agents require **HTTPS**. For a hub with a self-signed certificate, join commands include its fingerprint (`--fingerprint sha256:…`) and the agent refuses any other certificate. Plain HTTP needs `--insecure-http`, and the agent warns about it on every start.
+- Agents only read: Docker socket read calls, or on Kubernetes `get/list/watch` on pods and the node's log files mounted read-only.
+
+## The Hosts page
+
+<Screenshot src="/docs/fleet-hosts.png" alt="The Hosts page with two agents online" caption="Every host with its status, version, containers and last contact." />
+
+- **Status:** online (heard from in the last 45 seconds), offline or revoked.
+- **Behind by N s:** the agent's oldest unsent line is getting old (the hub or the network can't keep up).
+- Click a host's name to search its logs. **Revoke** stops a host; **Remove** forgets it so it can join again.
+
+## Agent settings
+
+| Flag | Environment | |
+| --- | --- | --- |
+| `--hub` | `TAILBEE_HUB` | the hub's address |
+| `--token` | `TAILBEE_JOIN_TOKEN` | join token, only needed the first time |
+| `--name` | `TAILBEE_AGENT_NAME` | host name on the hub (default: the Docker host name) |
+| `--state` | `TAILBEE_AGENT_STATE` | where the agent keeps its credential (default `/var/lib/tailbee-agent/state.json`) |
+| `--docker-host` | `TAILBEE_DOCKER_HOST` | Docker endpoint |
+| `--fingerprint` | `TAILBEE_FINGERPRINT` | pin a self-signed hub certificate |
+| `--insecure-http` | `TAILBEE_INSECURE_HTTP` | allow a plain-HTTP hub (labs only) |
+| `--kubernetes` | `TAILBEE_KUBERNETES` | collect a Kubernetes node (default inside a cluster) |
+
+The protocol is documented in the source (`internal/fleet`), and the [Hosts API](/docs/api/hosts) manages hosts and tokens from scripts.

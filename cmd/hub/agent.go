@@ -20,6 +20,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/docker"
 	"github.com/kidyoh/tailbee/internal/fleet"
+	"github.com/kidyoh/tailbee/internal/kube"
 	"github.com/kidyoh/tailbee/internal/storage/query"
 	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
@@ -76,6 +77,11 @@ func runAgent(args []string) error {
 	fingerprint := fs.String("fingerprint", envOr("TAILBEE_FINGERPRINT", ""), "pin the hub's certificate, sha256:<hex> (TAILBEE_FINGERPRINT)")
 	insecure := fs.Bool("insecure-http", envOr("TAILBEE_INSECURE_HTTP", "") == "true", "allow a plain http:// hub (labs only)")
 	backfill := fs.Int("backfill", 500, "lines read from a container's existing log the first time it is seen")
+	_, inCluster := os.LookupEnv("KUBERNETES_SERVICE_HOST")
+	k8s := fs.Bool("kubernetes", envOr("TAILBEE_KUBERNETES", "") == "true" || inCluster, "collect a Kubernetes node's pods instead of Docker (default inside a cluster)")
+	logRoot := fs.String("log-root", envOr("TAILBEE_LOG_ROOT", "/var/log/pods"), "Kubernetes: where the kubelet writes pod logs")
+	node := fs.String("node", envOr("NODE_NAME", ""), "Kubernetes: this node's name (NODE_NAME, from the downward API)")
+	cluster := fs.String("cluster", envOr("TAILBEE_CLUSTER", "kubernetes"), "Kubernetes: cluster name, shown with the nodes (TAILBEE_CLUSTER)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -94,10 +100,17 @@ func runAgent(args []string) error {
 		log.Warn("agent: plain HTTP to the hub: the token and logs cross the network unencrypted")
 	}
 
+	kind := fleet.KindDocker
+	if *k8s {
+		kind = fleet.KindKubernetes
+	}
 	ag, err := fleet.NewAgent(fleet.AgentConfig{Hub: *hub, Token: *token, StateFile: *state, Insecure: *insecure, Fingerprint: *fingerprint,
-		Version: version, Kind: fleet.KindDocker}, log)
+		Version: version, Kind: kind}, log)
 	if err != nil {
 		return err
+	}
+	if *k8s {
+		return runKubernetesAgent(ag, log, *name, *node, *cluster, *logRoot)
 	}
 	self, _ := os.Hostname()
 	w, err := docker.New(docker.Options{Host: *dockerHost, Backfill: *backfill, IgnoreLabel: "tailbee.ignore", SelfID: self}, ag, log)
@@ -136,6 +149,44 @@ func runAgent(args []string) error {
 	err = ag.Run(ctx)
 	stopWatch()
 	<-watchDone
+	if errors.Is(err, fleet.ErrRevoked) {
+		return fmt.Errorf("%w; remove the host on the hub and join again to reconnect it", err)
+	}
+	return err
+}
+
+// runKubernetesAgent ships one node's pods: log files from the kubelet, metadata and status
+// from the Kubernetes API.
+func runKubernetesAgent(ag *fleet.Agent, log *slog.Logger, name, node, cluster, logRoot string) error {
+	if node == "" {
+		node, _ = os.Hostname()
+	}
+	if name == "" {
+		name = node
+	}
+	if _, err := os.Stat(logRoot); err != nil {
+		return fmt.Errorf("pod logs at %s: %w (mount the node's /var/log/pods)", logRoot, err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	api, err := kube.InCluster()
+	if err != nil {
+		log.Warn("kubernetes: no API access; containers get metadata from their log paths only", "err", err)
+		api = nil
+	}
+	if err := ag.Enroll(ctx, name, "k8s:"+cluster+"/"+node); err != nil {
+		return err
+	}
+	n := &kube.Node{Name: name, LogRoot: logRoot, API: api, Sink: ag, Log: log}
+	ag.Readers = n.Readers
+	ag.Runtime = "Kubernetes (" + cluster + ")"
+	log.Info("agent: shipping a Kubernetes node", "hub", ag.Name(), "node", node, "cluster", cluster)
+	nctx, stopNode := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { n.Run(nctx); close(done) }()
+	err = ag.Run(ctx)
+	stopNode()
+	<-done
 	if errors.Is(err, fleet.ErrRevoked) {
 		return fmt.Errorf("%w; remove the host on the hub and join again to reconnect it", err)
 	}

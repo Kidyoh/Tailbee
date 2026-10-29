@@ -72,6 +72,7 @@ type Agent struct {
 	http *http.Client
 	base string
 
+	enrollMu    sync.Mutex // one re-enrollment at a time (each one rotates the secret)
 	mu          sync.Mutex
 	st          agentState
 	osName      string
@@ -299,15 +300,28 @@ func (a *Agent) authCall(ctx context.Context, path string, in, out any) error {
 		case http.StatusForbidden:
 			return fmt.Errorf("%w: %s", ErrRevoked, se.detail)
 		case http.StatusUnauthorized:
-			a.log.Warn("agent: the hub rejected this host's credentials; enrolling again", "detail", se.detail)
-			if err := a.enroll(ctx, name, machine); err != nil {
-				return err
-			}
+			// Requests run concurrently (lines, registrations, heartbeats): several can be
+			// rejected at once. Only the first enrolls; the others retry with its secret, as
+			// enrolling again would rotate the secret the first one just got.
+			a.enrollMu.Lock()
 			a.mu.Lock()
-			for id := range a.hubID { // a new identity: register everything again
-				a.hubID[id] = 0
+			stale := a.st.Secret == secret
+			a.mu.Unlock()
+			if stale {
+				a.log.Warn("agent: the hub rejected this host's credentials; enrolling again", "detail", se.detail)
+				if err := a.enroll(ctx, name, machine); err != nil {
+					a.enrollMu.Unlock()
+					return err
+				}
+				a.mu.Lock()
+				for id := range a.hubID { // a new identity: register everything again
+					a.hubID[id] = 0
+				}
+				a.toLocal = map[int64]int64{}
+				a.mu.Unlock()
 			}
-			a.toLocal = map[int64]int64{}
+			a.enrollMu.Unlock()
+			a.mu.Lock()
 			secret = a.st.Secret
 			a.mu.Unlock()
 			return a.call(ctx, path, secret, in, out)

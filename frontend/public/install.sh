@@ -70,8 +70,9 @@ say "installed $dir/tailbee"
 case ":$PATH:" in *":$dir:"*) ;; *) say "add $dir to your PATH" ;; esac
 cat <<MSG
 
-  Start it:     tailbee                    (UI on http://localhost:7070)
+  Set it up:    sudo tailbee setup         (admin, domain, HTTPS, service: guided)
+  Or just run:  tailbee                    (UI on http://localhost:7070)
   Try the demo: TAILBEE_DEMO=1 tailbee
-  First visit:  the one-time setup code is printed in the output.
+  Add a host:   Hosts → Add host in the UI gives the one-line command
 
 MSG

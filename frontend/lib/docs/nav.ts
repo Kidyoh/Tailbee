@@ -22,6 +22,7 @@ export const API_TAGS: { tag: string; title: string; blurb: string }[] = [
   { tag: "anomalies", title: "Anomalies & incidents", blurb: "Anomalies, incidents and container events." },
   { tag: "alerts", title: "Alerts", blurb: "Rules, channels, history and rule previews." },
   { tag: "containers", title: "Containers", blurb: "Every container Tailbee knows about." },
+  { tag: "hosts", title: "Hosts", blurb: "Hosts sending logs, join tokens, and revoking a host." },
   { tag: "overview", title: "Overview", blurb: "The numbers behind the overview page." },
   { tag: "searches", title: "Saved searches", blurb: "Save and list searches." },
   { tag: "auth", title: "Authentication", blurb: "Sign-in, sessions, setup and API tokens." },
@@ -32,7 +33,7 @@ export const API_TAGS: { tag: string; title: string; blurb: string }[] = [
 export const DOCS: DocSection[] = [
   {
     title: "Getting started",
-    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
+    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("setup", "One-command setup"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
   },
   {
     title: "Using Tailbee",
@@ -45,6 +46,10 @@ export const DOCS: DocSection[] = [
       page("alerts", "Alerts"),
       page("keyboard", "Keyboard shortcuts"),
     ],
+  },
+  {
+    title: "Fleet",
+    pages: [page("fleet", "Multiple hosts"), page("kubernetes", "Kubernetes")],
   },
   {
     title: "Operating Tailbee",

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/kube"
 	"github.com/kidyoh/tailbee/internal/model"
 	"github.com/kidyoh/tailbee/internal/registry"
 	"github.com/kidyoh/tailbee/internal/storage"
@@ -67,6 +68,12 @@ type Hub struct {
 	events EventRecorder
 	log    *slog.Logger
 	now    func() time.Time
+
+	// For the Kubernetes manifest: the address agents dial, the image, and the
+	// self-signed certificate pin if any.
+	PublicURL   string
+	Image       string
+	Fingerprint string
 
 	mu      sync.Mutex
 	agents  map[int64]*live
@@ -211,6 +218,7 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("POST "+basePath+"sources", h.authed(h.sources))
 	mux.HandleFunc("POST "+basePath+"push", h.authed(h.push))
 	mux.HandleFunc("POST "+basePath+"heartbeat", h.authed(h.heartbeatHandler))
+	mux.HandleFunc("GET "+basePath+"kubernetes.yaml", h.kubernetesManifest)
 	return mux
 }
 
@@ -257,6 +265,36 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// kubernetesManifest serves a DaemonSet for kubectl apply, with the join token in it. The
+// token must exist and not be used up or expired (it is not consumed here).
+func (h *Hub) kubernetesManifest(w http.ResponseWriter, r *http.Request) {
+	tok := r.URL.Query().Get("token")
+	hash := HashSecret(tok)
+	valid := false
+	if list, err := h.store.JoinTokens(r.Context()); err == nil {
+		for _, t := range list {
+			if string(t.Hash) == string(hash) && t.UsesLeft != 0 && (t.ExpiresAt.IsZero() || t.ExpiresAt.After(h.now())) {
+				valid = true
+			}
+		}
+	}
+	if !valid {
+		fail(w, http.StatusNotFound, "unknown, used-up or expired join token: create one under Hosts → Add a host (choose \"many\" for a cluster)")
+		return
+	}
+	hub := strings.TrimRight(h.PublicURL, "/")
+	if hub == "" {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		hub = scheme + "://" + r.Host
+	}
+	w.Header().Set("Content-Type", "application/yaml")
+	_, _ = io.WriteString(w, kube.AgentManifest(kube.ManifestOptions{Hub: hub, Token: tok, Fingerprint: h.Fingerprint,
+		Insecure: strings.HasPrefix(hub, "http://"), Image: h.Image, Cluster: r.URL.Query().Get("cluster")}))
 }
 
 func (h *Hub) enroll(w http.ResponseWriter, r *http.Request) {

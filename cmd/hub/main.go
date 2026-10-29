@@ -381,6 +381,7 @@ func serve() error {
 	if tlsSrv != nil {
 		deps.TLSFingerprint = tlsSrv.Fingerprint
 	}
+	fleetHub.PublicURL, fleetHub.Image, fleetHub.Fingerprint = cfg.PublicURL, image(), deps.TLSFingerprint
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {

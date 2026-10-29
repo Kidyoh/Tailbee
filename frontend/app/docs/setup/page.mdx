@@ -1,0 +1,110 @@
+export const metadata = { title: "One-command setup", description: "tailbee setup: the admin account, your domain with HTTPS, DNS and a service that starts on boot.", alternates: { canonical: "/docs/setup" } };
+
+# One-command setup
+
+From a fresh server to Tailbee on your own domain, with HTTPS, in a few questions:
+
+```sh
+curl -fsSL https://tailbee.uk/install.sh | sh
+sudo tailbee setup
+```
+
+```text
+Tailbee setup · container logs that explain themselves
+? What should this machine be?   1) A hub   2) An agent
+? How should it run?             1) A systemd service   2) A Docker container
+1. Admin account                 ✔ admin "ops"
+2. Address                       ✔ public IP 203.0.113.7
+                                 ✔ created A logs.example.com → 203.0.113.7 in example.com
+                                 ✔ logs.example.com points here
+3. Storage                       keep logs for 7d · disk cap 5GB
+4. Install                       ✔ wrote /etc/tailbee/tailbee.env
+                                 ✔ ran systemctl enable tailbee
+5. Check                         ✔ Tailbee is running
+                                 ✔ HTTPS works: certificate issued for logs.example.com
+Ready
+  Open      https://logs.example.com   (sign in as ops)
+  Add hosts tailbee hosts token
+```
+
+## What it asks
+
+<Steps>
+<Step title="Hub or agent">A **hub** collects, stores and serves the UI. An **agent** sends this host's containers to an existing hub (see [Multiple hosts](/docs/fleet)).</Step>
+<Step title="How it runs">A **systemd service** (the binary is copied to `/usr/local/bin`, settings go to `/etc/tailbee/tailbee.env`) or a **Docker container** (a Compose project in `/opt/tailbee`). It picks systemd when it can.</Step>
+<Step title="The admin account">Created directly in the data directory, so there is no setup code to fetch. The password is read without echo and must be at least 10 characters. Running setup again resets it.</Step>
+<Step title="The address">How people reach it; see below.</Step>
+<Step title="Storage">How long to keep logs and the disk cap ([Retention](/docs/retention)).</Step>
+</Steps>
+
+Then it installs, starts Tailbee and checks that it answers, over HTTPS too when you chose a domain.
+
+## Addresses
+
+<Tabs items={["Your domain", "LAN", "Behind your proxy", "Local"]}>
+<Tab>
+
+**Automatic HTTPS.** Tailbee gets a certificate from Let's Encrypt itself, renews it in the background and keeps it in the data directory. It listens on 443, and on 80 for the certificate challenge and to redirect to HTTPS.
+
+Ports 80 and 443 must be reachable from the internet, and the name must point to the server. Setup takes care of the second part:
+
+1. It finds the server's public IP address (one request to a "what is my IP" service, made only now and only for this choice).
+2. It checks what the name resolves to through public DNS.
+3. If the name doesn't point here, it either **creates or fixes the A record with Cloudflare** (with an API token limited to *Zone → DNS → Edit* for that zone), or shows the exact record to add at your DNS provider. Then it waits until the name resolves.
+
+</Tab>
+<Tab>
+
+**A self-signed certificate** for machines on a private network. Browsers warn once. Agents don't need a CA: join commands include the certificate's SHA-256 fingerprint, and agents refuse any other certificate.
+
+</Tab>
+<Tab>
+
+**Your reverse proxy does HTTPS** (Caddy, nginx, Traefik). Tailbee listens on `127.0.0.1:7070`, trusts the proxy's `X-Forwarded-*` headers, and uses the public address you give it for links. See [Reverse proxies & HTTPS](/docs/reverse-proxy) for the proxy side.
+
+</Tab>
+<Tab>
+
+`http://localhost:7070`, for trying it out on a laptop.
+
+</Tab>
+</Tabs>
+
+## Unattended installs
+
+Every question has a flag; `--yes` takes defaults for the rest and never prompts. That makes it fit cloud-init, Ansible or a Dockerfile:
+
+```sh
+sudo tailbee setup --yes \
+  --domain logs.example.com --email ops@example.com \
+  --admin-password "$TAILBEE_ADMIN_PASSWORD" \
+  --dns cloudflare --cloudflare-token "$CLOUDFLARE_API_TOKEN"
+```
+
+| Flag | |
+| --- | --- |
+| `--role hub\|agent` | what this machine is |
+| `--runtime systemd\|docker\|none` | how it runs (`none` only writes the configuration) |
+| `--admin-user`, `--admin-password` | the admin account |
+| `--domain`, `--email` | public HTTPS with Let's Encrypt |
+| `--address self-signed\|proxy\|local` | the other address choices |
+| `--public-url` | for `proxy`: the address users open |
+| `--dns cloudflare\|manual\|skip`, `--cloudflare-token`, `--cloudflare-proxied` | DNS |
+| `--public-ip` | skip the public IP detection |
+| `--port` | listen port (443 with a domain, else 7070) |
+| `--retention`, `--retention-size` | storage limits |
+
+Run `tailbee setup -h` for all of them.
+
+## Afterwards
+
+| Command | Does |
+| --- | --- |
+| `tailbee status` | running or not, the address, certificate expiry, storage, hosts online |
+| `tailbee doctor` | checks configuration, disk, Docker access, the hub, DNS, ports and the certificate, and says how to fix each problem |
+| `tailbee hosts token` | a join command for another host |
+| `sudo tailbee setup` | again, to change anything (it is safe to repeat) |
+
+<Callout type="tip" title="Docker without the binary">
+  Prefer not to install anything? The [Quickstart](/docs/quickstart) has the plain `docker run` and Compose instructions; every setting is an environment variable.
+</Callout>

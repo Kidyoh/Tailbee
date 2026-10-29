@@ -3,7 +3,7 @@ export interface Setting {
   env: string;
   yaml?: string;
   default: string;
-  group: "Server" | "Docker" | "Storage" | "Demo" | "Authentication" | "Secrets" | "Diagnostics";
+  group: "Server" | "HTTPS" | "Docker" | "Storage" | "Demo" | "Authentication" | "Secrets" | "Diagnostics";
   description: string;
   type: "string" | "bool" | "duration" | "size" | "int" | "list";
 }
@@ -12,6 +12,14 @@ export const SETTINGS: Setting[] = [
   { env: "TAILBEE_CONFIG", default: "./config.yaml", group: "Server", type: "string", description: "Path to a YAML config file. Environment variables override values from the file; a missing file is fine unless this is set explicitly." },
   { env: "TAILBEE_ADDR", yaml: "addr", default: ":7070", group: "Server", type: "string", description: "Address and port to listen on." },
   { env: "TAILBEE_PUBLIC_URL", yaml: "public_url", default: "the listen address", group: "Server", type: "string", description: "Public base URL, used for links in alert notifications. Set it when Tailbee sits behind a reverse proxy." },
+  { env: "TAILBEE_DOMAIN", yaml: "tls.domain", default: "unset", group: "HTTPS", type: "string", description: "Public name: Tailbee gets and renews a Let's Encrypt certificate itself, listens on 443 (and 80 for challenges and redirects), and links use https://<domain>." },
+  { env: "TAILBEE_ACME_EMAIL", yaml: "tls.email", default: "unset", group: "HTTPS", type: "string", description: "Contact address for the certificate authority (expiry notices)." },
+  { env: "TAILBEE_TLS_CERT", yaml: "tls.cert_file", default: "unset", group: "HTTPS", type: "string", description: "Bring your own certificate (PEM); reloaded when the file changes, e.g. after certbot renews it." },
+  { env: "TAILBEE_TLS_KEY", yaml: "tls.key_file", default: "unset", group: "HTTPS", type: "string", description: "The private key for TAILBEE_TLS_CERT." },
+  { env: "TAILBEE_TLS_SELF_SIGNED", yaml: "tls.self_signed", default: "false", group: "HTTPS", type: "bool", description: "HTTPS with a generated self-signed certificate (LANs). Join commands include its fingerprint, which agents pin." },
+  { env: "TAILBEE_HTTP_ADDR", yaml: "tls.http_addr", default: ":80 with a domain", group: "HTTPS", type: "string", description: "Plain-HTTP listener for certificate challenges and redirects to HTTPS." },
+  { env: "TAILBEE_ACME_DIRECTORY", yaml: "tls.acme_directory", default: "Let's Encrypt", group: "HTTPS", type: "string", description: "Another ACME certificate authority (e.g. Let's Encrypt staging, ZeroSSL, a private CA)." },
+  { env: "TAILBEE_ACME_CA", yaml: "tls.acme_ca_file", default: "unset", group: "HTTPS", type: "string", description: "Extra root certificate to trust when talking to the ACME server (private CAs, testing)." },
   { env: "TAILBEE_LOG_LEVEL", yaml: "log_level", default: "info", group: "Diagnostics", type: "string", description: "Tailbee's own log level: debug, info, warn or error." },
   { env: "TAILBEE_LOG_FORMAT", yaml: "log_format", default: "text", group: "Diagnostics", type: "string", description: "Tailbee's own log format: text, or json for structured logs." },
   { env: "TAILBEE_PPROF", default: "unset", group: "Diagnostics", type: "bool", description: "Set to 1 to expose Go's profiler at /debug/pprof. Only for debugging." },
