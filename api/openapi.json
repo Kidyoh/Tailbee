@@ -448,6 +448,7 @@
           "type": {
             "enum": [
               "slack",
+              "teams",
               "discord",
               "telegram",
               "email",

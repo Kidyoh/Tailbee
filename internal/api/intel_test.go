@@ -244,7 +244,7 @@ func TestAlertEndpoints(t *testing.T) {
 	}
 	var types []alerts.ChannelSpec
 	e.do(t, "GET", "/api/v1/alerts/channel-types", nil, &types)
-	if len(types) != 5 {
+	if len(types) != len(alerts.Specs) {
 		t.Fatalf("types = %+v", types)
 	}
 }

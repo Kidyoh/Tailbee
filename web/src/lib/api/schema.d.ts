@@ -1011,7 +1011,7 @@ export interface components {
             enabled: boolean;
             name: string;
             /** @enum {string} */
-            type: "slack" | "discord" | "telegram" | "email" | "webhook";
+            type: "slack" | "teams" | "discord" | "telegram" | "email" | "webhook";
         };
         ChannelSpec: {
             label: string;
