@@ -2,12 +2,15 @@
 #
 # Copy this file and README.md into a new Space (SDK: Docker). The Space builds Tailbee from
 # GitHub, so a "Factory rebuild" in the Space settings picks up the latest code. Set
-# TAILBEE_REF (Space variable or --build-arg) to build a branch or tag other than main.
+# TAILBEE_REF (Space variable or --build-arg) to build a branch or tag other than main, and
+# TAILBEE_REPO to build from another repository (it must be public).
+ARG TAILBEE_REPO=kidyoh/tailbee
 ARG TAILBEE_REF=main
 
 FROM alpine:3.22 AS source
+ARG TAILBEE_REPO
 ARG TAILBEE_REF
-RUN apk add --no-cache git && git clone --depth 1 --branch "${TAILBEE_REF}" https://github.com/kidyoh/tailbee /src
+RUN apk add --no-cache git && git clone --depth 1 --branch "${TAILBEE_REF}" "https://github.com/${TAILBEE_REPO}" /src
 
 FROM node:22-alpine AS web
 WORKDIR /src/web
