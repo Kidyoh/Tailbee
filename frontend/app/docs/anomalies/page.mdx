@@ -1,29 +1,29 @@
-export const metadata = { title: "Anomalies & incidents", description: "How Koozle learns normal, what it flags, and how anomalies become incidents.", alternates: { canonical: "/docs/anomalies" } };
+export const metadata = { title: "Anomalies & incidents", description: "How Tailbee learns normal, what it flags, and how anomalies become incidents.", alternates: { canonical: "/docs/anomalies" } };
 
 # Anomalies & incidents
 
-Koozle learns what normal looks like for every container and every pattern, flags what leaves it, and groups what happens together into one **incident**, so a bad deploy is one story instead of forty alerts.
+Tailbee learns what normal looks like for every container and every pattern, flags what leaves it, and groups what happens together into one **incident**, so a bad deploy is one story instead of forty alerts.
 
 ## How normal is learned
 
-For each container, Koozle keeps a per-minute baseline of its error count, total volume and each template's count. A baseline is an exponentially weighted mean and variance that forgets slowly (about a 20-minute memory). Error rates also learn a typical value for each **hour of the day**, so a nightly batch job is not a surprise every night.
+For each container, Tailbee keeps a per-minute baseline of its error count, total volume and each template's count. A baseline is an exponentially weighted mean and variance that forgets slowly (about a 20-minute memory). Error rates also learn a typical value for each **hour of the day**, so a nightly batch job is not a surprise every night.
 
 Two details keep baselines honest:
 
 - **Outliers are capped** before they are learned, so one spike cannot inflate the baseline and hide the next one.
 - **While something is flagged**, it is learned 10× more slowly, so an ongoing incident does not become the new normal.
 
-A container needs **10 minutes of history** before it can raise anomalies. Koozle works in event time: backfilled history produces the same anomalies as live traffic would have.
+A container needs **10 minutes of history** before it can raise anomalies. Tailbee works in event time: backfilled history produces the same anomalies as live traffic would have.
 
 ## Try the error-spike rule
 
-This runs the same rule and thresholds as Koozle on 90 minutes of synthetic errors. Move the sliders to see when a burst is a spike, and which severity it gets.
+This runs the same rule and thresholds as Tailbee on 90 minutes of synthetic errors. Move the sliders to see when a burst is a spike, and which severity it gets.
 
 <SpikeSimulator />
 
 An error spike fires when a minute has **at least 5 errors**, **at least 3× the expected rate plus 2**, and is **4 or more standard deviations** above it (the deviation never counts as less than 1, or the square root of the expected rate). The expected rate is the larger of the moving baseline and the hour-of-day profile.
 
-## What Koozle flags
+## What Tailbee flags
 
 | Kind | When | Severity |
 | --- | --- | --- |

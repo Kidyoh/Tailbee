@@ -7,7 +7,7 @@ import { COMPOSE, DOCKER_RUN, INSTALL_SH, RELEASES_URL } from "@/lib/site";
 import { CopyCommand } from "./copy-command";
 import { Heading } from "./heading";
 
-const DEMO = "docker run --rm -p 7070:7070 -e KOOZLE_DEMO=true -e KOOZLE_DOCKER=false \\\n  -e KOOZLE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/koozle:latest";
+const DEMO = "docker run --rm -p 7070:7070 -e TAILBEE_DEMO=true -e TAILBEE_DOCKER=false \\\n  -e TAILBEE_ADMIN_PASSWORD=demo-password ghcr.io/kidyoh/tailbee:latest";
 
 const TABS = [
   { id: "docker", label: "Docker", Icon: Box },
@@ -29,7 +29,7 @@ export function Install({ release }: { release: Release | null }) {
           </>
         }
       >
-        Docker, Compose or a single binary. Koozle finds every container on the host by itself{release ? <>. Latest release: v{release.version}</> : null}.
+        Docker, Compose or a single binary. Tailbee finds every container on the host by itself{release ? <>. Latest release: v{release.version}</> : null}.
       </Heading>
       <div className="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <div role="tablist" aria-label="Install method" className="flex gap-1 overflow-x-auto rounded-2xl bg-soft p-1.5 lg:flex-col">
@@ -49,8 +49,8 @@ export function Install({ release }: { release: Release | null }) {
           {tab === "docker" && (
             <Steps
               steps={[
-                ["Start Koozle next to your containers", <CopyCommand key="c" command={DOCKER_RUN} />],
-                ["Find the one-time setup code", <CopyCommand key="c" command="docker logs koozle 2>&1 | grep setup_code" />],
+                ["Start Tailbee next to your containers", <CopyCommand key="c" command={DOCKER_RUN} />],
+                ["Find the one-time setup code", <CopyCommand key="c" command="docker logs tailbee 2>&1 | grep setup_code" />],
                 ["Open localhost:7070 and create your admin account", <p key="p" className="text-[14px] text-muted">Every running container shows up within a second.</p>],
               ]}
             />

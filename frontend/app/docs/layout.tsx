@@ -6,8 +6,8 @@ import { Sidebar } from "@/components/docs/sidebar";
 import { Toc } from "@/components/docs/toc";
 
 export const metadata: Metadata = {
-  title: { default: "Docs", template: "%s · Koozle docs" },
-  description: "How to install, use, operate and script Koozle, the self-hosted log intelligence platform for Docker.",
+  title: { default: "Docs", template: "%s · Tailbee docs" },
+  description: "How to install, use, operate and script Tailbee, the self-hosted log intelligence platform for Docker.",
 };
 
 export default function DocsLayout({ children }: { children: ReactNode }) {

@@ -2,21 +2,21 @@ export const metadata = { title: "Command line", alternates: { canonical: "/docs
 
 # Command line
 
-The `koozle` binary is the server and a few maintenance commands. In the image it lives at `/koozle`, so run commands with `docker exec koozle /koozle …`.
+The `tailbee` binary is the server and a few maintenance commands. In the image it lives at `/tailbee`, so run commands with `docker exec tailbee /tailbee …`.
 
 | Command | Does |
 | --- | --- |
-| `koozle` or `koozle serve` | runs the server (configured by `KOOZLE_*` variables and `config.yaml`) |
-| `koozle reset-password USER` | sets a new random password for `USER`, printed once |
-| `koozle healthcheck` | exits 0 when the local server is healthy (used by the image's health check) |
-| `koozle version` | prints the version |
-| `koozle openapi` | prints the OpenAPI document |
-| `koozle help` | shows usage |
+| `tailbee` or `tailbee serve` | runs the server (configured by `TAILBEE_*` variables and `config.yaml`) |
+| `tailbee reset-password USER` | sets a new random password for `USER`, printed once |
+| `tailbee healthcheck` | exits 0 when the local server is healthy (used by the image's health check) |
+| `tailbee version` | prints the version |
+| `tailbee openapi` | prints the OpenAPI document |
+| `tailbee help` | shows usage |
 
 ## reset-password
 
 ```sh
-docker exec koozle /koozle reset-password admin
+docker exec tailbee /tailbee reset-password admin
 ```
 
 The user is re-enabled, made an admin and signed out everywhere. If the user doesn't exist, it is created. Use it when the last admin forgot their password.
@@ -24,7 +24,7 @@ The user is re-enabled, made an admin and signed out everywhere. If the user doe
 ## openapi
 
 ```sh
-docker exec koozle /koozle openapi > koozle-openapi.json
+docker exec tailbee /tailbee openapi > tailbee-openapi.json
 ```
 
 The same document is served at `/api/v1/openapi.json`, with interactive docs at `/api/v1/docs` on your instance. Use it to generate a client in any language.

@@ -10,9 +10,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
 )
 
 // QueryErrorValue locates a query syntax error.

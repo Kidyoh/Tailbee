@@ -110,7 +110,13 @@ const settingsRoute = createRoute({
   component: lazyRouteComponent(() => import("@/features/settings/settings-page"), "SettingsPage"),
 });
 
-const routeTree = rootRoute.addChildren([settingsRoute, overviewRoute, logsRoute, exploreRoute, patternsRoute, anomaliesRoute, incidentRoute, alertsRoute]);
+const hostsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/hosts",
+  component: lazyRouteComponent(() => import("@/features/hosts/hosts-page"), "HostsPage"),
+});
+
+const routeTree = rootRoute.addChildren([settingsRoute, hostsRoute, overviewRoute, logsRoute, exploreRoute, patternsRoute, anomaliesRoute, incidentRoute, alertsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent", scrollRestoration: true });
 

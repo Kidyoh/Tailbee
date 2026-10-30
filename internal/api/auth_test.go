@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/server"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/server"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 type authEnv struct {
@@ -117,7 +117,7 @@ func TestAuthEndpoints(t *testing.T) {
 		t.Fatalf("viewer saved search = %d", code)
 	}
 	var tok struct{ Value string }
-	if code := e.call(t, viewer, "POST", "/api/v1/auth/tokens", map[string]any{"name": "cli"}, &tok); code != 201 || !strings.HasPrefix(tok.Value, "kzl_") {
+	if code := e.call(t, viewer, "POST", "/api/v1/auth/tokens", map[string]any{"name": "cli"}, &tok); code != 201 || !strings.HasPrefix(tok.Value, "tbee_") {
 		t.Fatalf("viewer token = %d %q", code, tok.Value)
 	}
 	// password change signs out other sessions but keeps this one

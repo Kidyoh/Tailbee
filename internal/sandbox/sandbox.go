@@ -1,4 +1,4 @@
-// Package sandbox runs Koozle as a public demo: anyone can sign in with one shared admin
+// Package sandbox runs Tailbee as a public demo: anyone can sign in with one shared admin
 // account and try every page, while the things that would affect other visitors or the
 // outside world are refused. Alert deliveries are switched off, the shared account's
 // password and the user list can't be changed, each visitor only sees their own session,
@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // DeliveryDisabled is the error every alert delivery reports in the sandbox.
@@ -222,7 +222,7 @@ func (s *Sandbox) seed(ctx context.Context) error {
 	slack := &storage.Channel{Name: "Team Slack (demo)", Type: "slack", Enabled: true,
 		Config: map[string]string{"webhook_url": "https://hooks.slack.com/services/T0000000/B0000000/demo-placeholder"}}
 	hook := &storage.Channel{Name: "On-call webhook (demo)", Type: "webhook", Enabled: true,
-		Config: map[string]string{"url": "https://example.com/koozle-alerts", "secret": "demo-signing-secret"}}
+		Config: map[string]string{"url": "https://example.com/tailbee-alerts", "secret": "demo-signing-secret"}}
 	for _, c := range []*storage.Channel{slack, hook} {
 		if err := s.store.SaveChannel(ctx, c); err != nil {
 			return err
@@ -264,6 +264,8 @@ func refused(method, path string) string {
 		return "Accounts can't be added or changed in the public demo."
 	case method == http.MethodPost && path == "/api/v1/demo":
 		return "Demo mode stays on in the public demo."
+	case strings.HasPrefix(path, "/api/v1/agent/") || (method != http.MethodGet && strings.HasPrefix(path, "/api/v1/hosts")):
+		return "Hosts can't join the public demo; install Tailbee to connect your own."
 	}
 	return ""
 }

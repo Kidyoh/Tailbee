@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 type capture struct {
@@ -60,7 +60,7 @@ func TestHTTPChannels(t *testing.T) {
 		check func(t *testing.T, r *http.Request, body string)
 	}{
 		{"slack", func(u string) map[string]string { return map[string]string{"webhook_url": u} }, func(t *testing.T, r *http.Request, body string) {
-			if !strings.Contains(body, `"text":"*🔴 API 5xx*\n12 errors \u003cb\u003e\n\u003chttp://k/x|Open in Koozle\u003e"`) {
+			if !strings.Contains(body, `"text":"*🔴 API 5xx*\n12 errors \u003cb\u003e\n\u003chttp://k/x|Open in Tailbee\u003e"`) {
 				t.Errorf("slack body %s", body)
 			}
 		}},
@@ -83,7 +83,7 @@ func TestHTTPChannels(t *testing.T) {
 		}, func(t *testing.T, r *http.Request, body string) {
 			mac := hmac.New(sha256.New, []byte("s3cret"))
 			mac.Write([]byte(body))
-			if r.Header.Get("X-Koozle-Signature") != "sha256="+hex.EncodeToString(mac.Sum(nil)) || r.Header.Get("X-Team") != "ops" {
+			if r.Header.Get("X-Tailbee-Signature") != "sha256="+hex.EncodeToString(mac.Sum(nil)) || r.Header.Get("X-Team") != "ops" {
 				t.Errorf("webhook headers %v", r.Header)
 			}
 			var m Message
@@ -177,12 +177,12 @@ func fakeSMTP(t *testing.T) (addr string, got chan string) {
 func TestEmailChannel(t *testing.T) {
 	addr, got := fakeSMTP(t)
 	host, port, _ := net.SplitHostPort(addr)
-	ch := storage.Channel{Type: "email", Name: "oncall", Config: map[string]string{"host": host, "port": port, "from": "koozle@example.com", "to": "a@example.com, b@example.com", "tls": "none"}}
+	ch := storage.Channel{Type: "email", Name: "oncall", Config: map[string]string{"host": host, "port": port, "from": "tailbee@example.com", "to": "a@example.com, b@example.com", "tls": "none"}}
 	if err := NewSender().Send(context.Background(), ch, msg); err != nil {
 		t.Fatal(err)
 	}
 	data := <-got
-	for _, want := range []string{"Subject: [Koozle] 🔴 API 5xx", "To: a@example.com, b@example.com", "12 errors <b>", "Open in Koozle: http://k/x"} {
+	for _, want := range []string{"Subject: [Tailbee] 🔴 API 5xx", "To: a@example.com, b@example.com", "12 errors <b>", "Open in Tailbee: http://k/x"} {
 		if !strings.Contains(data, want) {
 			t.Errorf("email missing %q:\n%s", want, data)
 		}
@@ -226,7 +226,7 @@ func newRig(t *testing.T) *rig {
 	if err := st.SaveChannel(context.Background(), &r.ch); err != nil {
 		t.Fatal(err)
 	}
-	r.m = NewManager(st, NewSender(), "http://koozle", nil)
+	r.m = NewManager(st, NewSender(), "http://tailbee", nil)
 	r.m.now = func() time.Time { return r.clock }
 	r.m.GroupWindow = time.Millisecond
 	return r
@@ -311,7 +311,7 @@ func TestQuietHoursSuppressAndAnomalyRules(t *testing.T) {
 	r.m.OnAnomaly(anomaly.Notification{Type: "incident", Action: "updated", Incident: in})
 	r.m.OnAnomaly(anomaly.Notification{Type: "incident", Action: "updated", Incident: in}) // duplicate
 	r.m.Flush()
-	if r.cap.count() != 1 || !strings.Contains(r.cap.body[0], `"url":"http://koozle/incidents/7"`) {
+	if r.cap.count() != 1 || !strings.Contains(r.cap.body[0], `"url":"http://tailbee/incidents/7"`) {
 		t.Fatalf("anomaly deliveries = %v", r.cap.body)
 	}
 }

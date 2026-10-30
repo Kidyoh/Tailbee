@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/kidyoh/koozle/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/storage/query"
 )
 
 // Duration accepts Go durations plus d/w units ("7d").
@@ -85,7 +86,19 @@ type Demo struct {
 	Backfill Duration `yaml:"backfill"`
 }
 
-// Sandbox runs Koozle as a public demo (see internal/sandbox).
+// TLS gives the hub HTTPS on its own (see internal/certs).
+type TLS struct {
+	Domain     string `yaml:"domain"`      // public name: automatic certificates (Let's Encrypt)
+	Email      string `yaml:"email"`       // contact for the CA; optional
+	CertFile   string `yaml:"cert_file"`   // or bring your own certificate
+	KeyFile    string `yaml:"key_file"`    //
+	SelfSigned bool   `yaml:"self_signed"` // or a self-signed certificate (LAN; agents pin it)
+	HTTPAddr   string `yaml:"http_addr"`   // plain-HTTP listener for ACME challenges and redirects (default :80)
+	Directory  string `yaml:"acme_directory"`
+	CAFile     string `yaml:"acme_ca_file"`
+}
+
+// Sandbox runs Tailbee as a public demo (see internal/sandbox).
 type Sandbox struct {
 	Enabled  bool     `yaml:"enabled"`
 	User     string   `yaml:"user"`
@@ -123,6 +136,7 @@ type Config struct {
 	Retention Retention `yaml:"retention"`
 	Auth      Auth      `yaml:"auth"`
 	Sandbox   Sandbox   `yaml:"sandbox"`
+	TLS       TLS       `yaml:"tls"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -135,19 +149,19 @@ func Default() Config {
 		DataDir:   "./data",
 		LogLevel:  "info",
 		LogFormat: "text",
-		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "koozle.ignore"},
+		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore"},
 		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
 		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
 		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
-		Sandbox:   Sandbox{User: "demo", Password: "koozle-demo", Reset: Duration(24 * time.Hour)},
+		Sandbox:   Sandbox{User: "demo", Password: "tailbee-demo", Reset: Duration(24 * time.Hour)},
 	}
 }
 
-// Load builds the configuration. The YAML file is read from KOOZLE_CONFIG, or ./config.yaml
+// Load builds the configuration. The YAML file is read from TAILBEE_CONFIG, or ./config.yaml
 // if present.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Default()
-	path := getenv("KOOZLE_CONFIG")
+	path := getenv("TAILBEE_CONFIG")
 	explicit := path != ""
 	if !explicit {
 		path = "config.yaml"
@@ -189,29 +203,29 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 			*dst = Duration(d)
 		}
 	}
-	str("KOOZLE_ADDR", &cfg.Addr)
-	str("KOOZLE_PUBLIC_URL", &cfg.PublicURL)
-	str("KOOZLE_DATA_DIR", &cfg.DataDir)
-	str("KOOZLE_LOG_LEVEL", &cfg.LogLevel)
-	str("KOOZLE_LOG_FORMAT", &cfg.LogFormat)
-	boolean("KOOZLE_DOCKER", &cfg.Docker.Enabled)
-	str("KOOZLE_DOCKER_HOST", &cfg.Docker.Host)
-	str("KOOZLE_DOCKER_IGNORE_LABEL", &cfg.Docker.IgnoreLabel)
-	if v := getenv("KOOZLE_DOCKER_BACKFILL"); v != "" {
+	str("TAILBEE_ADDR", &cfg.Addr)
+	str("TAILBEE_PUBLIC_URL", &cfg.PublicURL)
+	str("TAILBEE_DATA_DIR", &cfg.DataDir)
+	str("TAILBEE_LOG_LEVEL", &cfg.LogLevel)
+	str("TAILBEE_LOG_FORMAT", &cfg.LogFormat)
+	boolean("TAILBEE_DOCKER", &cfg.Docker.Enabled)
+	str("TAILBEE_DOCKER_HOST", &cfg.Docker.Host)
+	str("TAILBEE_DOCKER_IGNORE_LABEL", &cfg.Docker.IgnoreLabel)
+	if v := getenv("TAILBEE_DOCKER_BACKFILL"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("KOOZLE_DOCKER_BACKFILL: %v", err))
+			errs = append(errs, fmt.Sprintf("TAILBEE_DOCKER_BACKFILL: %v", err))
 		}
 		cfg.Docker.Backfill = n
 	}
-	boolean("KOOZLE_DEMO", &cfg.Demo.Enabled)
-	dur("KOOZLE_DEMO_PERIOD", &cfg.Demo.Period)
-	dur("KOOZLE_DEMO_BACKFILL", &cfg.Demo.Backfill)
-	dur("KOOZLE_RETENTION", &cfg.Retention.MaxAge)
-	if v := getenv("KOOZLE_RETENTION_SIZE"); v != "" {
+	boolean("TAILBEE_DEMO", &cfg.Demo.Enabled)
+	dur("TAILBEE_DEMO_PERIOD", &cfg.Demo.Period)
+	dur("TAILBEE_DEMO_BACKFILL", &cfg.Demo.Backfill)
+	dur("TAILBEE_RETENTION", &cfg.Retention.MaxAge)
+	if v := getenv("TAILBEE_RETENTION_SIZE"); v != "" {
 		n, err := ParseBytes(v)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("KOOZLE_RETENTION_SIZE: %v", err))
+			errs = append(errs, fmt.Sprintf("TAILBEE_RETENTION_SIZE: %v", err))
 		}
 		cfg.Retention.MaxSize = Bytes(n)
 	}
@@ -225,29 +239,52 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 			}
 		}
 	}
-	str("KOOZLE_AUTH", &cfg.Auth.Mode)
-	dur("KOOZLE_SESSION_TTL", &cfg.Auth.SessionTTL)
-	str("KOOZLE_ADMIN_USER", &cfg.Auth.AdminUser)
-	str("KOOZLE_ADMIN_PASSWORD", &cfg.Auth.AdminPassword)
-	str("KOOZLE_SETUP_CODE", &cfg.Auth.SetupCode)
-	boolean("KOOZLE_METRICS_PUBLIC", &cfg.Auth.MetricsPublic)
-	boolean("KOOZLE_SECURE_COOKIE", &cfg.Auth.SecureCookie)
-	list("KOOZLE_TRUSTED_PROXIES", &cfg.Auth.TrustedProxies)
-	str("KOOZLE_AUTH_PROXY_HEADER", &cfg.Auth.Proxy.Header)
-	str("KOOZLE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
-	list("KOOZLE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
-	str("KOOZLE_SECRET_KEY", &cfg.SecretKey)
-	boolean("KOOZLE_SANDBOX", &cfg.Sandbox.Enabled)
-	str("KOOZLE_SANDBOX_USER", &cfg.Sandbox.User)
-	str("KOOZLE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
-	dur("KOOZLE_SANDBOX_RESET", &cfg.Sandbox.Reset)
+	str("TAILBEE_AUTH", &cfg.Auth.Mode)
+	dur("TAILBEE_SESSION_TTL", &cfg.Auth.SessionTTL)
+	str("TAILBEE_ADMIN_USER", &cfg.Auth.AdminUser)
+	str("TAILBEE_ADMIN_PASSWORD", &cfg.Auth.AdminPassword)
+	str("TAILBEE_SETUP_CODE", &cfg.Auth.SetupCode)
+	boolean("TAILBEE_METRICS_PUBLIC", &cfg.Auth.MetricsPublic)
+	boolean("TAILBEE_SECURE_COOKIE", &cfg.Auth.SecureCookie)
+	list("TAILBEE_TRUSTED_PROXIES", &cfg.Auth.TrustedProxies)
+	str("TAILBEE_AUTH_PROXY_HEADER", &cfg.Auth.Proxy.Header)
+	str("TAILBEE_AUTH_PROXY_DEFAULT_ROLE", &cfg.Auth.Proxy.DefaultRole)
+	list("TAILBEE_AUTH_PROXY_ADMINS", &cfg.Auth.Proxy.Admins)
+	str("TAILBEE_SECRET_KEY", &cfg.SecretKey)
+	str("TAILBEE_DOMAIN", &cfg.TLS.Domain)
+	str("TAILBEE_ACME_EMAIL", &cfg.TLS.Email)
+	str("TAILBEE_TLS_CERT", &cfg.TLS.CertFile)
+	str("TAILBEE_TLS_KEY", &cfg.TLS.KeyFile)
+	boolean("TAILBEE_TLS_SELF_SIGNED", &cfg.TLS.SelfSigned)
+	str("TAILBEE_HTTP_ADDR", &cfg.TLS.HTTPAddr)
+	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
+	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
+	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
+	str("TAILBEE_SANDBOX_USER", &cfg.Sandbox.User)
+	str("TAILBEE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
+	dur("TAILBEE_SANDBOX_RESET", &cfg.Sandbox.Reset)
+	if cfg.TLS.Domain != "" || cfg.TLS.CertFile != "" || cfg.TLS.SelfSigned {
+		// HTTPS on its own: the standard port unless one was chosen, and links that use it.
+		if getenv("TAILBEE_ADDR") == "" && cfg.Addr == ":7070" && cfg.TLS.Domain != "" {
+			cfg.Addr = ":443"
+		}
+		if cfg.TLS.HTTPAddr == "" && cfg.TLS.Domain != "" {
+			cfg.TLS.HTTPAddr = ":80"
+		}
+		if cfg.PublicURL == "" && cfg.TLS.Domain != "" {
+			cfg.PublicURL = "https://" + cfg.TLS.Domain
+			if _, port, err := net.SplitHostPort(cfg.Addr); err == nil && port != "443" {
+				cfg.PublicURL += ":" + port
+			}
+		}
+	}
 	if cfg.Sandbox.Enabled && cfg.Auth.Mode != "local" {
-		errs = append(errs, "KOOZLE_SANDBOX: needs KOOZLE_AUTH=local (the sandbox signs visitors in with a shared local account)")
+		errs = append(errs, "TAILBEE_SANDBOX: needs TAILBEE_AUTH=local (the sandbox signs visitors in with a shared local account)")
 	}
 	switch cfg.Auth.Mode {
 	case "local", "proxy", "none":
 	default:
-		errs = append(errs, fmt.Sprintf("KOOZLE_AUTH: must be local, proxy or none (got %q)", cfg.Auth.Mode))
+		errs = append(errs, fmt.Sprintf("TAILBEE_AUTH: must be local, proxy or none (got %q)", cfg.Auth.Mode))
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid environment: %s", strings.Join(errs, "; "))

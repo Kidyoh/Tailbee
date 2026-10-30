@@ -47,7 +47,8 @@ func publicAPI(path string) bool {
 	case "/api/v1/auth/status", "/api/v1/auth/login", "/api/v1/auth/setup", "/api/v1/docs":
 		return true
 	}
-	return strings.HasPrefix(path, "/api/v1/openapi") || strings.HasPrefix(path, "/api/v1/schemas/")
+	// The agent protocol authenticates agents with their own credentials (internal/fleet).
+	return strings.HasPrefix(path, "/api/v1/openapi") || strings.HasPrefix(path, "/api/v1/schemas/") || strings.HasPrefix(path, "/api/v1/agent/")
 }
 
 // viewerWrites lists the state-changing endpoints open to viewers: their own account,
@@ -58,7 +59,7 @@ func viewerWrites(path string) bool {
 
 // adminReads lists read endpoints that only admins may see.
 func adminReads(path string) bool {
-	return path == "/api/v1/users" || strings.HasPrefix(path, "/api/v1/users/")
+	return path == "/api/v1/users" || strings.HasPrefix(path, "/api/v1/users/") || path == "/api/v1/hosts/tokens"
 }
 
 func unsafeMethod(m string) bool {
@@ -91,8 +92,8 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 
 		if isMetrics {
 			if p == nil && !s.MetricsPublic() {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="koozle"`)
-				http.Error(w, "unauthorized: use an API token (Authorization: Bearer kzl_…)", http.StatusUnauthorized)
+				w.Header().Set("WWW-Authenticate", `Bearer realm="tailbee"`)
+				http.Error(w, "unauthorized: use an API token (Authorization: Bearer tbee_…)", http.StatusUnauthorized)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -101,7 +102,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 
 		// Browsers attach ambient credentials (the session cookie, a proxy's cookie, or none
 		// at all with auth off) to cross-site requests too; refuse state changes that do not
-		// come from Koozle's own pages. Bearer tokens are never sent implicitly.
+		// come from Tailbee's own pages. Bearer tokens are never sent implicitly.
 		if unsafeMethod(r.Method) && (p == nil || p.Via != "token") && !sameOrigin(r) {
 			problem(w, http.StatusForbidden, "cross-site request refused")
 			return

@@ -1,5 +1,5 @@
-# Koozle configuration. Everything is optional; environment variables (KOOZLE_*) override
-# these values. Copy to config.yaml or point KOOZLE_CONFIG at it.
+# Tailbee configuration. Everything is optional; environment variables (TAILBEE_*) override
+# these values. Copy to config.yaml or point TAILBEE_CONFIG at it.
 
 addr: ":7070"
 public_url: ""         # e.g. https://logs.example.com — used for links in alert notifications
@@ -11,7 +11,7 @@ docker:
   enabled: true
   host: ""             # defaults to DOCKER_HOST or the local socket
   backfill: 500        # lines read from a container's existing log the first time it's seen
-  ignore_label: koozle.ignore
+  ignore_label: tailbee.ignore
 
 demo:
   enabled: false
@@ -40,5 +40,5 @@ auth:
     admins: []
 
 # Encrypts alert channel credentials at rest. Leave empty to generate data_dir/secret.key;
-# set it (or KOOZLE_SECRET_KEY) to keep the key out of the data volume.
+# set it (or TAILBEE_SECRET_KEY) to keep the key out of the data volume.
 secret_key: ""

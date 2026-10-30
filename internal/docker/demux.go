@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 // MaxLineBytes bounds a single log line; longer lines are truncated.

@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/alerts"
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/server"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
-	"github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/alerts"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/server"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/templates"
 )
 
 type intelEnv struct {
@@ -45,7 +45,7 @@ func setupIntel(t *testing.T) *intelEnv {
 	reg.Upsert(c)
 	tmpl, _ := templates.NewService(ctx, st, templates.Config{})
 	eng := anomaly.New(anomaly.Config{}, st, anomaly.Lookups{Container: reg.Lookup}, nil)
-	mgr := alerts.NewManager(st, nil, "http://koozle", nil)
+	mgr := alerts.NewManager(st, nil, "http://tailbee", nil)
 
 	now := time.Now().UTC().Truncate(time.Minute)
 	var batch []model.Entry

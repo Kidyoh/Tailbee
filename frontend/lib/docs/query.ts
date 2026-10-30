@@ -1,5 +1,5 @@
 /*
- * A TypeScript port of Koozle's query language (internal/storage/query: query.go and
+ * A TypeScript port of Tailbee's query language (internal/storage/query: query.go and
  * match.go), used by the docs playground. It follows the Go parser term by term, including
  * its error messages; regexes use JavaScript syntax instead of Go's RE2.
  */

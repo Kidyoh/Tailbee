@@ -57,7 +57,7 @@ func CheckPassword(encoded, pw string) bool {
 
 // dummyHash is checked when a username does not exist, so the response time does not
 // reveal which usernames are valid.
-var dummyHash, _ = HashPassword("koozle-dummy-password")
+var dummyHash, _ = HashPassword("tailbee-dummy-password")
 
 // ValidatePassword enforces the password policy: length only (no composition rules).
 func ValidatePassword(pw string) error {

@@ -1,4 +1,4 @@
-export const metadata = { title: "Streaming guide", description: "Consume Koozle's live tail and live metrics over Server-Sent Events.", alternates: { canonical: "/docs/api/streaming" } };
+export const metadata = { title: "Streaming guide", description: "Consume Tailbee's live tail and live metrics over Server-Sent Events.", alternates: { canonical: "/docs/api/streaming" } };
 
 # Streaming guide
 
@@ -12,7 +12,7 @@ Two endpoints stream over [Server-Sent Events](https://html.spec.whatwg.org/mult
 ## The live tail
 
 ```sh
-curl -N -G "$KOOZLE/api/v1/stream/logs" -H "Authorization: Bearer $KOOZLE_TOKEN" \
+curl -N -G "$TAILBEE/api/v1/stream/logs" -H "Authorization: Bearer $TAILBEE_TOKEN" \
   --data-urlencode 'q=level:>=warn container:api*' --data-urlencode 'backfill=100'
 ```
 
@@ -30,7 +30,7 @@ data: {"ts":"2026-10-29T14:05:18Z"}
 1. First comes **recent history**: one `logs` event with `"backfill": true` and up to `backfill` lines matching `q`. A `since`/`until` in the query only affects this part.
 2. Then **new lines** as they arrive, in batches.
 3. A **`ping`** every 15 seconds keeps proxies and clients from timing out.
-4. If your client reads too slowly, Koozle skips lines for it and sends **`dropped`** with how many. They are still stored: fetch them with a [search](/docs/api/logs).
+4. If your client reads too slowly, Tailbee skips lines for it and sends **`dropped`** with how many. They are still stored: fetch them with a [search](/docs/api/logs).
 
 The `q` filter uses the live-tail matcher: text matches anywhere in the line ([details](/docs/search#words-history-and-the-live-tail)).
 
@@ -46,10 +46,10 @@ The `q` filter uses the live-tail matcher: text matches anywhere in the line ([d
 The browser's `EventSource` can't send an `Authorization` header, so in Node read the stream with `fetch`:
 
 ```js title="tail.mjs"
-const url = new URL("/api/v1/stream/logs", process.env.KOOZLE);
+const url = new URL("/api/v1/stream/logs", process.env.TAILBEE);
 url.searchParams.set("q", "level:>=error");
 
-const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.KOOZLE_TOKEN}` } });
+const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.TAILBEE_TOKEN}` } });
 let buf = "";
 for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
   buf += chunk;
@@ -71,9 +71,9 @@ for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
 import json, os, requests
 
 res = requests.get(
-    os.environ["KOOZLE"] + "/api/v1/stream/logs",
+    os.environ["TAILBEE"] + "/api/v1/stream/logs",
     params={"q": "level:>=error"},
-    headers={"Authorization": "Bearer " + os.environ["KOOZLE_TOKEN"]},
+    headers={"Authorization": "Bearer " + os.environ["TAILBEE_TOKEN"]},
     stream=True,
 )
 event = None
@@ -88,7 +88,7 @@ for line in res.iter_lines(decode_unicode=True):
 </Tab>
 <Tab>
 
-On a page served by Koozle itself (same origin), the session cookie is sent automatically, so `EventSource` works directly:
+On a page served by Tailbee itself (same origin), the session cookie is sent automatically, so `EventSource` works directly:
 
 ```js
 const es = new EventSource("/api/v1/stream/logs?q=" + encodeURIComponent("level:error"));

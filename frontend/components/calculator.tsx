@@ -31,7 +31,7 @@ export function Calculator() {
           </>
         }
       >
-        No seats, no ingest bill, no per-gigabyte pricing. Koozle stores about {BYTES_PER_LINE} bytes per line including the search index. Size your disk
+        No seats, no ingest bill, no per-gigabyte pricing. Tailbee stores about {BYTES_PER_LINE} bytes per line including the search index. Size your disk
         here.
         <span className="mt-3 flex items-center gap-2 text-[13.5px] font-medium text-ink-2">
           <span className="size-1.5 rounded-full bg-mint-ink" /> Everything stays on your server
@@ -128,15 +128,15 @@ export function Calculator() {
               {size}
             </p>
             <p className="mt-1 font-mono text-[12px] text-muted">
-              KOOZLE_RETENTION={days}d · KOOZLE_RETENTION_SIZE={size.replace(" ", "")}
+              TAILBEE_RETENTION={days}d · TAILBEE_RETENTION_SIZE={size.replace(" ", "")}
             </p>
             <a href="#install" className="mt-auto inline-flex items-center justify-between gap-2 rounded-full bg-yellow px-5 py-3 text-[14.5px] font-semibold hover:bg-yellow-2 max-lg:mt-8">
-              Install Koozle <ArrowRight className="size-4" />
+              Install Tailbee <ArrowRight className="size-4" />
             </a>
           </div>
         </div>
       </div>
-      <p className="mt-4 text-center text-[12.5px] text-muted">An estimate. Real usage depends on line length; Koozle shows exact disk use on its overview.</p>
+      <p className="mt-4 text-center text-[12.5px] text-muted">An estimate. Real usage depends on line length; Tailbee shows exact disk use on its overview.</p>
     </section>
   );
 }

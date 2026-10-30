@@ -20,7 +20,7 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestYAMLAndEnvPrecedence(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "koozle.yaml")
+	path := filepath.Join(t.TempDir(), "tailbee.yaml")
 	os.WriteFile(path, []byte(`
 addr: ":9000"
 demo:
@@ -33,7 +33,7 @@ retention:
     - label: tier=debug
       max_age: 12h
 `), 0o644)
-	cfg, err := Load(env(map[string]string{"KOOZLE_CONFIG": path, "KOOZLE_ADDR": ":8080", "KOOZLE_DOCKER": "false"}))
+	cfg, err := Load(env(map[string]string{"TAILBEE_CONFIG": path, "TAILBEE_ADDR": ":8080", "TAILBEE_DOCKER": "false"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,10 +49,10 @@ retention:
 }
 
 func TestInvalid(t *testing.T) {
-	if _, err := Load(env(map[string]string{"KOOZLE_DEMO": "maybe"})); err == nil {
+	if _, err := Load(env(map[string]string{"TAILBEE_DEMO": "maybe"})); err == nil {
 		t.Fatal("expected error for bad bool")
 	}
-	if _, err := Load(env(map[string]string{"KOOZLE_CONFIG": "/does/not/exist.yaml"})); err == nil {
+	if _, err := Load(env(map[string]string{"TAILBEE_CONFIG": "/does/not/exist.yaml"})); err == nil {
 		t.Fatal("expected error for missing explicit config")
 	}
 	if _, err := ParseBytes("12XB"); err == nil {
@@ -62,7 +62,7 @@ func TestInvalid(t *testing.T) {
 
 // The shipped example must stay loadable.
 func TestExampleConfigLoads(t *testing.T) {
-	env := map[string]string{"KOOZLE_CONFIG": "../../config.example.yaml"}
+	env := map[string]string{"TAILBEE_CONFIG": "../../config.example.yaml"}
 	cfg, err := Load(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestExampleConfigLoads(t *testing.T) {
 }
 
 func TestAuthEnv(t *testing.T) {
-	env := map[string]string{"KOOZLE_AUTH": "proxy", "KOOZLE_TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12", "KOOZLE_AUTH_PROXY_ADMINS": "alice,bob", "KOOZLE_SESSION_TTL": "12h"}
+	env := map[string]string{"TAILBEE_AUTH": "proxy", "TAILBEE_TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12", "TAILBEE_AUTH_PROXY_ADMINS": "alice,bob", "TAILBEE_SESSION_TTL": "12h"}
 	cfg, err := Load(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestAuthEnv(t *testing.T) {
 	if cfg.Auth.Mode != "proxy" || len(cfg.Auth.TrustedProxies) != 2 || cfg.Auth.TrustedProxies[1] != "172.16.0.0/12" || len(cfg.Auth.Proxy.Admins) != 2 || time.Duration(cfg.Auth.SessionTTL) != 12*time.Hour {
 		t.Fatalf("auth = %+v", cfg.Auth)
 	}
-	env = map[string]string{"KOOZLE_AUTH": "open"}
+	env = map[string]string{"TAILBEE_AUTH": "open"}
 	if _, err := Load(func(k string) string { return env[k] }); err == nil {
 		t.Fatal("invalid mode accepted")
 	}

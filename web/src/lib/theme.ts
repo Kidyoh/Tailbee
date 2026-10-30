@@ -3,7 +3,7 @@ import { create } from "zustand";
 
 export type ThemePref = "system" | "dark" | "light";
 
-const KEY = "koozle-theme";
+const KEY = "tailbee-theme";
 const media = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
 function readPref(): ThemePref {

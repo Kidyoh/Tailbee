@@ -14,13 +14,13 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
-	"github.com/kidyoh/koozle/internal/docker"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 const image = "alpine:3.20"
@@ -85,7 +85,7 @@ func startHub(t *testing.T, dir string) *harness {
 	}
 	reg := registry.New()
 	pipe := ingest.NewPipeline(ingest.Config{FlushInterval: 20 * time.Millisecond}, store, ingest.NewHub(), ingest.NewMeter(), slog.Default())
-	w, err := docker.New(docker.Options{Backfill: 1000}, reg, store, pipe, slog.Default())
+	w, err := docker.New(docker.Options{Backfill: 1000}, &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe}, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 func TestDiscoverAndResume(t *testing.T) {
 	cli := dockerClient(t)
-	name := fmt.Sprintf("koozle-it-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("tailbee-it-%d", time.Now().UnixNano())
 	dir := t.TempDir()
 
 	h := startHub(t, dir)
@@ -186,7 +186,7 @@ func TestDiscoverAndResume(t *testing.T) {
 
 func TestContainerStopUpdatesState(t *testing.T) {
 	cli := dockerClient(t)
-	name := fmt.Sprintf("koozle-it-stop-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("tailbee-it-stop-%d", time.Now().UnixNano())
 	h := startHub(t, t.TempDir())
 	defer h.stop()
 	id := runContainer(t, cli, name, nil)

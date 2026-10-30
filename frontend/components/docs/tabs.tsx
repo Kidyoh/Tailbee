@@ -2,7 +2,7 @@
 
 import { Children, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
 
-const STORE = "koozle-docs-tabs:";
+const STORE = "tailbee-docs-tabs:";
 
 /**
  * Tabs for MDX: <Tabs items={["Docker", "Compose"]}><Tab>…</Tab><Tab>…</Tab></Tabs>.
@@ -38,8 +38,8 @@ export function Tabs({ items, group, children, defaultIndex = 0 }: { items: stri
   };
   const panels = Children.toArray(children).filter(isValidElement);
   return (
-    <div className="not-prose my-6 overflow-hidden rounded-2xl border border-line">
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line bg-soft px-2 pt-2 [scrollbar-width:none]">
+    <div className="my-6 overflow-hidden rounded-2xl border border-line">
+      <div role="tablist" className="not-prose flex gap-1 overflow-x-auto border-b border-line bg-soft px-2 pt-2 [scrollbar-width:none]">
         {items.map((label, idx) => (
           <button
             key={label}

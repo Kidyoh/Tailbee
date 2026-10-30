@@ -2,38 +2,38 @@ export const metadata = { title: "Troubleshooting", alternates: { canonical: "/d
 
 # Troubleshooting
 
-Start with Koozle's own log: it explains most problems in one line.
+Start with Tailbee's own log: it explains most problems in one line.
 
 ```sh
-docker logs koozle 2>&1 | tail -50
+docker logs tailbee 2>&1 | tail -50
 ```
 
 ## No containers show up
 
 - **Is the socket mounted?** The `docker run` needs `-v /var/run/docker.sock:/var/run/docker.sock:ro`. The log says `docker: watching … containers=N` once it is connected, and `docker: connection lost, retrying` while it can't reach Docker.
 - **Running as non-root?** The user needs the socket's group: `--group-add "$(stat -c %g /var/run/docker.sock)"`.
-- **SELinux** (Fedora, RHEL) can block the socket inside containers. Add `--security-opt label=disable` to Koozle's container.
-- **Rootless Docker or Podman** use a different socket. Mount it and point Koozle at it, for example `-v /run/user/1000/docker.sock:/var/run/docker.sock:ro`, or set `KOOZLE_DOCKER_HOST`.
-- **Ignored on purpose?** Containers with the `koozle.ignore` label are skipped, and so is Koozle itself.
+- **SELinux** (Fedora, RHEL) can block the socket inside containers. Add `--security-opt label=disable` to Tailbee's container.
+- **Rootless Docker or Podman** use a different socket. Mount it and point Tailbee at it, for example `-v /run/user/1000/docker.sock:/var/run/docker.sock:ro`, or set `TAILBEE_DOCKER_HOST`.
+- **Ignored on purpose?** Containers with the `tailbee.ignore` label are skipped, and so is Tailbee itself.
 
 ## Only recent history for existing containers
 
-The first time Koozle sees a container it reads its last 500 lines (`KOOZLE_DOCKER_BACKFILL`), then follows it live and keeps everything from then on. Raise the backfill before the first start if you want more of what Docker still has.
+The first time Tailbee sees a container it reads its last 500 lines (`TAILBEE_DOCKER_BACKFILL`), then follows it live and keeps everything from then on. Raise the backfill before the first start if you want more of what Docker still has.
 
 ## I lost the setup code
 
 A new code is generated on every start until the first admin exists, and printed in the log:
 
 ```sh
-docker restart koozle && docker logs koozle 2>&1 | grep setup_code
+docker restart tailbee && docker logs tailbee 2>&1 | grep setup_code
 ```
 
-Or skip the setup page: start once with `KOOZLE_ADMIN_PASSWORD` set.
+Or skip the setup page: start once with `TAILBEE_ADMIN_PASSWORD` set.
 
 ## Locked out
 
-- **Forgot the password:** `docker exec koozle /koozle reset-password admin` prints a new one.
-- **"Too many attempts" (429):** after 5 failures, attempts from your address back off up to 15 minutes. Wait for the time in the message. Behind a proxy that Koozle does not trust, every user appears to come from the proxy's address and shares one limit: set [`KOOZLE_TRUSTED_PROXIES`](/docs/reverse-proxy).
+- **Forgot the password:** `docker exec tailbee /tailbee reset-password admin` prints a new one.
+- **"Too many attempts" (429):** after 5 failures, attempts from your address back off up to 15 minutes. Wait for the time in the message. Behind a proxy that Tailbee does not trust, every user appears to come from the proxy's address and shares one limit: set [`TAILBEE_TRUSTED_PROXIES`](/docs/reverse-proxy).
 
 ## The live tail is empty or arrives in bursts
 
@@ -41,19 +41,19 @@ A reverse proxy is buffering Server-Sent Events. Turn buffering off for `/api/v1
 
 ## "cross-site request refused" (403)
 
-Changes made with the session cookie must come from Koozle's own origin. Behind a proxy, pass the original `Host` header (or `X-Forwarded-Host`). Scripts should use an [API token](/docs/api#authentication), which is exempt from this check.
+Changes made with the session cookie must come from Tailbee's own origin. Behind a proxy, pass the original `Host` header (or `X-Forwarded-Host`). Scripts should use an [API token](/docs/api#authentication), which is exempt from this check.
 
 ## Alerts don't arrive
 
 1. Open **Alerts → History**: every notification is listed, including ones suppressed by quiet hours or blocked by the cooldown.
 2. Use **Send test** on the channel to check delivery on its own.
-3. After restoring a backup or changing `KOOZLE_SECRET_KEY`, the log warns that channels can't be decrypted: re-enter their credentials.
-4. Links in notifications point to `localhost`? Set `KOOZLE_PUBLIC_URL`.
+3. After restoring a backup or changing `TAILBEE_SECRET_KEY`, the log warns that channels can't be decrypted: re-enter their credentials.
+4. Links in notifications point to `localhost`? Set `TAILBEE_PUBLIC_URL`.
 
 ## The disk fills up faster than expected
 
-Check **Storage** on the overview against the [calculator](/docs/retention). The day being written is never dropped, so one very busy day can exceed the cap. Lower `KOOZLE_RETENTION_SIZE`, or add [per-container rules](/docs/retention#per-container-rules) for the noisy ones.
+Check **Storage** on the overview against the [calculator](/docs/retention). The day being written is never dropped, so one very busy day can exceed the cap. Lower `TAILBEE_RETENTION_SIZE`, or add [per-container rules](/docs/retention#per-container-rules) for the noisy ones.
 
 ## Still stuck?
 
-[Open an issue](https://github.com/kidyoh/koozle/issues) with Koozle's version (`docker exec koozle /koozle version`) and the relevant lines from its log.
+[Open an issue](https://github.com/kidyoh/tailbee/issues) with Tailbee's version (`docker exec tailbee /tailbee version`) and the relevant lines from its log.

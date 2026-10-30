@@ -26,7 +26,7 @@ export function DocsHeader() {
           </button>
           <Link href="/docs" className="flex items-center gap-2">
             <Mark className="size-8" id="docs-nav" />
-            <span className="text-[19px] font-semibold tracking-[-0.03em]">koozle</span>
+            <span className="text-[19px] font-semibold tracking-[-0.03em]">tailbee</span>
             <span className="rounded-full bg-lilac px-2 py-0.5 text-[12px] font-semibold text-violet-ink">docs</span>
           </Link>
           <div className="ml-6 hidden flex-1 md:block">
@@ -39,7 +39,7 @@ export function DocsHeader() {
             <Link href="/" className="hidden rounded-full px-3 py-2 text-[14px] font-medium text-ink-2 hover:bg-soft sm:block">
               Home
             </Link>
-            <a href={GITHUB_URL} aria-label="Koozle on GitHub" className="flex size-9 items-center justify-center rounded-full text-ink-2 hover:bg-soft">
+            <a href={GITHUB_URL} aria-label="Tailbee on GitHub" className="flex size-9 items-center justify-center rounded-full text-ink-2 hover:bg-soft">
               <GitHubIcon className="size-[18px]" />
             </a>
             <Link href="/docs/quickstart" className="hidden rounded-full bg-yellow px-4 py-2 text-[13.5px] font-semibold text-ink hover:bg-yellow-2 sm:block">

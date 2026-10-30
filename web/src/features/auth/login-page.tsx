@@ -17,12 +17,12 @@ export function LoginPage() {
   return (
     <AuthLayout
       title={sandbox ? "Try the live demo" : "Sign in"}
-      subtitle={sandbox ? "A simulated shop with an incident every ten minutes. Every page works." : "Use your Koozle account."}
+      subtitle={sandbox ? "A simulated shop with an incident every ten minutes. Every page works." : "Use your Tailbee account."}
       footer={
         sandbox ? undefined : (
           <>
             Forgot your password? An admin can reset it under Settings → Users, or run{" "}
-            <code className="rounded bg-surface-2 px-1 font-mono text-[11px] text-fg-muted">koozle reset-password &lt;user&gt;</code> on the server.
+            <code className="rounded bg-surface-2 px-1 font-mono text-[11px] text-fg-muted">tailbee reset-password &lt;user&gt;</code> on the server.
           </>
         )
       }

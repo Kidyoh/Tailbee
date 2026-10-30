@@ -13,9 +13,9 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-const notBuilt = `<!doctype html><html><head><meta charset="utf-8"><title>Koozle</title></head>
+const notBuilt = `<!doctype html><html><head><meta charset="utf-8"><title>Tailbee</title></head>
 <body style="font-family:system-ui;background:#111318;color:#e8e9ed;display:grid;place-items:center;height:100vh;margin:0">
-<div><h1>Koozle API is running</h1><p>The web UI was not embedded in this build. Run <code>make web</code> then rebuild,
+<div><h1>Tailbee API is running</h1><p>The web UI was not embedded in this build. Run <code>make web</code> then rebuild,
 or use the API at <a style="color:#a78bfa" href="/api/v1/docs">/api/v1/docs</a>.</p></div></body></html>`
 
 // Handler serves static assets, falling back to index.html for client-side routes.

@@ -14,7 +14,7 @@ const MODES = {
         <br /> already answered.
       </>
     ),
-    text: "Koozle notices before you do, works out what changed, and sends one message with the answer in it.",
+    text: "Tailbee notices before you do, works out what changed, and sends one message with the answer in it.",
     steps: [
       ["Normal is learned", "Baselines per container and pattern, hour by hour."],
       ["The change is caught", "Error spike, new pattern, crash loop or silence."],
@@ -37,7 +37,7 @@ const MODES = {
       ["Claim it", "Sign in with the one-time code printed in its log."],
       ["Add a channel", "Write a rule, replay it against last week, save."],
     ],
-    cta: "Install Koozle",
+    cta: "Install Tailbee",
   },
 } as const;
 

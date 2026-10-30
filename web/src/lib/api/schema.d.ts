@@ -364,7 +364,7 @@ export interface paths {
         /** Your API tokens */
         get: operations["listTokens"];
         put?: never;
-        /** Create an API token (Authorization: Bearer kzl_…); it acts with your role */
+        /** Create an API token (Authorization: Bearer tbee_…); it acts with your role */
         post: operations["createToken"];
         delete?: never;
         options?: never;
@@ -435,6 +435,75 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hosts sending logs: this server's own Docker daemon and enrolled agents */
+        get: operations["listHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Join tokens (without their secret) */
+        get: operations["listJoinTokens"];
+        put?: never;
+        /** Create a join token and the commands that add a host with it */
+        post: operations["createJoinToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a join token (hosts that already joined keep working) */
+        delete: operations["deleteJoinToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a host (its agent stops at once); with forget=true it is removed and may join again */
+        delete: operations["removeHost"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1214,6 +1283,46 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        Host: {
+            /** Format: int64 */
+            containers: number;
+            /** Format: date-time */
+            createdAt: string;
+            error?: string;
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "docker" | "kubernetes";
+            /** Format: double */
+            lagSeconds: number;
+            lastIp: string;
+            /** Format: date-time */
+            lastSeen: string;
+            /** @description Stable identity of the host (Docker engine ID, or cluster and node for Kubernetes) */
+            machineId: string;
+            /** @description Host name, as shown on containers */
+            name: string;
+            os: string;
+            /** Format: int64 */
+            queue: number;
+            /** Format: int64 */
+            readers: number;
+            revoked: boolean;
+            runtime: string;
+            /** @enum {string} */
+            status: "online" | "offline" | "revoked";
+            /**
+             * Format: int64
+             * @description Join token it enrolled with
+             */
+            tokenId: number;
+            version: string;
+        };
+        HostsBody: {
+            agents: components["schemas"]["Host"][] | null;
+            /** @description The Docker daemon this server reads directly (absent when Docker discovery is off) */
+            local?: components["schemas"]["LocalHost"];
+        };
         Incident: {
             /** Format: int64 */
             anomalies: number;
@@ -1272,6 +1381,57 @@ export interface components {
             };
             retention: components["schemas"]["RetentionStruct"];
             version: string;
+        };
+        JoinCommands: {
+            binary: string;
+            docker: string;
+            kubernetes: string;
+        };
+        JoinToken: {
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Zero means no expiry
+             */
+            expiresAt: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description First characters of the token, to recognise it */
+            prefix: string;
+            /** Format: int64 */
+            uses: number;
+            /**
+             * Format: int64
+             * @description -1 means unlimited (e.g. a Kubernetes DaemonSet)
+             */
+            usesLeft: number;
+        };
+        JoinTokenCreated: {
+            commands: components["schemas"]["JoinCommands"];
+            /** @description The address agents will dial */
+            hub: string;
+            info: components["schemas"]["JoinToken"];
+            /** @description Shown once; only a hash is kept */
+            token: string;
+        };
+        JoinTokenInputBody: {
+            /** @description e.g. 24h or 7d; empty never expires */
+            expiresIn?: string;
+            name?: string;
+            /**
+             * Format: int64
+             * @description How many hosts may join with it: 1 for one host, 0 or -1 for unlimited (a Kubernetes DaemonSet)
+             */
+            uses?: number;
+        };
+        LocalHost: {
+            connected: boolean;
+            error?: string;
+            name: string;
+            /** Format: int64 */
+            readers: number;
         };
         LogsEvent: {
             /** @description True for the initial history batch */
@@ -2585,6 +2745,157 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Event"][] | null;
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listJoinTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinToken"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createJoinToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinTokenInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinTokenCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteJoinToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeHost: {
+        parameters: {
+            query?: {
+                forget?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

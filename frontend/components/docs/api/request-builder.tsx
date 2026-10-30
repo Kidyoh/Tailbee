@@ -11,7 +11,7 @@ interface P {
   enum?: string[];
 }
 
-const KEY = "koozle-docs-api";
+const KEY = "tailbee-docs-api";
 
 function useShared() {
   const [base, setBase] = useState("http://localhost:7070");
@@ -66,7 +66,7 @@ export function RequestBuilder({ method, path, params, body, isPublic, stream }:
     return `${base.replace(/\/$/, "")}${p}${qs ? `?${qs}` : ""}`;
   }, [base, path, params, vals]);
 
-  const auth = isPublic ? "" : token || "kzl_YOUR_TOKEN";
+  const auth = isPublic ? "" : token || "tbee_YOUR_TOKEN";
   const hasBody = !!body && method !== "GET";
   const code = useMemo(() => {
     if (lang === "curl") {
@@ -114,7 +114,7 @@ ${stream ? "for line in res.iter_lines():\n    print(line.decode())" : "print(re
       </div>
       <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-[12.5px] font-medium text-ink-2">
-          Koozle URL
+          Tailbee URL
           <input value={base} onChange={(e) => save(e.target.value, token)} className="rounded-lg border border-line px-3 py-2 font-mono text-[13px] text-ink outline-none focus:border-violet" />
         </label>
         {!isPublic && (
@@ -125,7 +125,7 @@ ${stream ? "for line in res.iter_lines():\n    print(line.decode())" : "print(re
             <input
               value={token}
               onChange={(e) => save(base, e.target.value)}
-              placeholder="kzl_…"
+              placeholder="tbee_…"
               type="password"
               autoComplete="off"
               className="rounded-lg border border-line px-3 py-2 font-mono text-[13px] text-ink outline-none focus:border-violet"

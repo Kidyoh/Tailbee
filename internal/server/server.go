@@ -15,9 +15,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/web"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/web"
 )
 
 // New returns the root handler.
@@ -32,11 +32,14 @@ func New(deps api.Deps) http.Handler {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = io.WriteString(w, "ok\n")
 	})
-	if os.Getenv("KOOZLE_PPROF") == "1" {
+	if os.Getenv("TAILBEE_PPROF") == "1" {
 		// Opt-in profiling endpoints for diagnosing performance.
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
 		mux.HandleFunc("/debug/pprof/heap", pprof.Index)
+	}
+	if deps.Fleet != nil {
+		mux.Handle("/api/v1/agent/", deps.Fleet.Handler())
 	}
 	mux.Handle("/", web.Handler())
 	var h http.Handler = mux
@@ -46,7 +49,7 @@ func New(deps api.Deps) http.Handler {
 	if deps.Sandbox != nil {
 		h = deps.Sandbox.Guard(h)
 	}
-	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(h))))
+	return recoverer(deps.Log, logRequests(deps.Log, gzipper(securityHeaders(api.WithRequest(h)))))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

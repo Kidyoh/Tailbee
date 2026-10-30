@@ -1,8 +1,9 @@
 import { useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
-import { Check, Copy, KeyRound, Laptop, LoaderCircle, LogOut, MoreHorizontal, Plus, ShieldCheck, Smartphone, Trash2, UserRound, Users } from "lucide-react";
+import { KeyRound, Laptop, LoaderCircle, LogOut, MoreHorizontal, Plus, ShieldCheck, Smartphone, Trash2, UserRound, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { RelativeTime } from "@/components/log/relative-time";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -47,7 +48,7 @@ export function SettingsPage() {
         <Panel className="p-5">
           <p className="text-sm font-medium">Authentication is turned off</p>
           <p className="mt-1 text-sm text-fg-muted">
-            This instance runs with <code className="font-mono text-xs">KOOZLE_AUTH=none</code>, so anyone who can reach it has full access. Remove that setting to
+            This instance runs with <code className="font-mono text-xs">TAILBEE_AUTH=none</code>, so anyone who can reach it has full access. Remove that setting to
             enable accounts, sessions and API tokens.
           </p>
         </Panel>
@@ -60,7 +61,7 @@ export function SettingsPage() {
       <header className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
           <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-          <p className="text-sm text-fg-muted">Your account, API tokens{admin ? " and the people who can use Koozle" : ""}</p>
+          <p className="text-sm text-fg-muted">Your account, API tokens{admin ? " and the people who can use Tailbee" : ""}</p>
         </div>
         <Segmented<Tab>
           label="Settings section"
@@ -106,7 +107,7 @@ function AccountTab({ proxy }: { proxy: boolean }) {
         </div>
       </Panel>
       {proxy ? (
-        <Panel className="p-5 text-sm text-fg-muted">Your identity and password are managed by the reverse proxy in front of Koozle.</Panel>
+        <Panel className="p-5 text-sm text-fg-muted">Your identity and password are managed by the reverse proxy in front of Tailbee.</Panel>
       ) : (
         <>
           <PasswordForm />
@@ -244,23 +245,6 @@ const EXPIRY = [
   { value: "0", label: "Never" },
 ];
 
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={() => {
-        void navigator.clipboard?.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? <Check className="text-success" /> : <Copy />}
-      {done ? "Copied" : label}
-    </Button>
-  );
-}
 
 function TokensTab() {
   const tokens = useTokens();
@@ -319,7 +303,7 @@ function TokensTab() {
               <pre className="mt-2 overflow-x-auto rounded-md bg-surface-1 p-3 font-mono text-[11px] leading-5 text-fg">{`curl -H "Authorization: Bearer ${created.slice(0, 10)}…" ${origin}/api/v1/containers
 
 # prometheus.yml
-- job_name: koozle
+- job_name: tailbee
   authorization:
     credentials: ${created.slice(0, 10)}…
   static_configs:

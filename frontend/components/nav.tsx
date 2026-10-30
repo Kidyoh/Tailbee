@@ -19,9 +19,9 @@ export function Nav() {
   return (
     <>
       <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 px-5 py-4 sm:px-7">
-        <a href="#top" className="flex items-center gap-2 text-white" aria-label="Koozle home">
+        <a href="#top" className="flex items-center gap-2 text-white" aria-label="Tailbee home">
           <Mark className="size-8 drop-shadow-sm" id="nav" />
-          <span className="text-[20px] font-semibold tracking-[-0.03em]">koozle</span>
+          <span className="text-[20px] font-semibold tracking-[-0.03em]">tailbee</span>
         </a>
         <nav aria-label="Main" className="hidden items-center gap-7 text-[14px] font-medium text-white/95 lg:flex">
           {LINKS.map((l) => (
@@ -31,7 +31,7 @@ export function Nav() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <a href={GITHUB_URL} aria-label="Koozle on GitHub" className="hidden size-9 items-center justify-center rounded-full bg-white/90 text-ink shadow-sm hover:bg-white sm:inline-flex">
+          <a href={GITHUB_URL} aria-label="Tailbee on GitHub" className="hidden size-9 items-center justify-center rounded-full bg-white/90 text-ink shadow-sm hover:bg-white sm:inline-flex">
             <GitHubIcon className="size-4" />
           </a>
           <a href="#install" className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13.5px] font-semibold text-ink shadow-sm hover:bg-yellow-soft">
@@ -46,7 +46,7 @@ export function Nav() {
         <div className="flex w-full max-w-4xl items-center justify-between gap-4 rounded-full border border-line bg-white/90 py-1.5 pl-3 pr-1.5 shadow-[0_8px_30px_rgb(25_21_54/0.08)] backdrop-blur">
           <a href="#top" className="flex items-center gap-2" aria-label="Back to top">
             <Mark className="size-7" id="nav-f" />
-            <span className="text-[17px] font-semibold tracking-[-0.03em]">koozle</span>
+            <span className="text-[17px] font-semibold tracking-[-0.03em]">tailbee</span>
           </a>
           <nav aria-label="Sections" className="hidden items-center gap-6 text-[13.5px] font-medium text-ink-2 md:flex">
             {LINKS.map((l) => (
@@ -56,7 +56,7 @@ export function Nav() {
             ))}
           </nav>
           <a href="#install" className="rounded-full bg-yellow px-4 py-2 text-[13.5px] font-semibold text-ink hover:bg-yellow-2">
-            Install Koozle
+            Install Tailbee
           </a>
         </div>
       </div>

@@ -55,7 +55,7 @@ export function Product() {
               <Image
                 key={x.id}
                 src={`/screenshots/${x.id}-light.png`}
-                alt={`Koozle ${x.label} screen`}
+                alt={`Tailbee ${x.label} screen`}
                 fill
                 sizes="(min-width: 1152px) 1100px, 100vw"
                 className={`object-cover object-top transition-opacity duration-500 ${idx === i ? "opacity-100" : "opacity-0"}`}

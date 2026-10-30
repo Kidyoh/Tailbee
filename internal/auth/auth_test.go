@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 func newService(t *testing.T, cfg Config) (*Service, *sqlite.Store) {
@@ -199,7 +199,7 @@ func TestAPITokens(t *testing.T) {
 	u, _, _ := s.Login(ctx, "admin", "admin password", "1.1.1.1", "")
 	p := &Principal{UserID: u.ID, Username: u.Username, Role: u.Role}
 	tok, plain, err := s.CreateToken(ctx, p, "prometheus", time.Hour)
-	if err != nil || !strings.HasPrefix(plain, "kzl_") || !strings.HasPrefix(plain, tok.Prefix) {
+	if err != nil || !strings.HasPrefix(plain, "tbee_") || !strings.HasPrefix(plain, tok.Prefix) {
 		t.Fatalf("token: %+v %q %v", tok, plain, err)
 	}
 	h := serve(s)
@@ -216,7 +216,7 @@ func TestAPITokens(t *testing.T) {
 	}); w.Code != 200 {
 		t.Fatalf("token write: %d", w.Code)
 	}
-	if w := do(h, "GET", "/api/v1/containers", bearer("kzl_notarealtoken")); w.Code != 401 {
+	if w := do(h, "GET", "/api/v1/containers", bearer("tbee_notarealtoken")); w.Code != 401 {
 		t.Fatalf("bad token: %d", w.Code)
 	}
 	s.now = func() time.Time { return time.Now().Add(2 * time.Hour) }

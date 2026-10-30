@@ -3,7 +3,7 @@
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
-// What Koozle sends: the alert message as compact JSON, fields in this order.
+// What Tailbee sends: the alert message as compact JSON, fields in this order.
 const SAMPLE = JSON.stringify({
   title: "Error spike in api",
   body: "api logged 312 errors in a minute; it normally logs about 4.0.",
@@ -60,7 +60,7 @@ export function WebhookVerifier() {
             <input value={secret} onChange={(e) => setSecret(e.target.value)} className="rounded-xl border border-line px-3 py-2 font-mono text-[13px] outline-none focus:border-violet" />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold text-ink">X-Koozle-Signature you received (optional)</span>
+            <span className="text-[13px] font-semibold text-ink">X-Tailbee-Signature you received (optional)</span>
             <input
               value={received}
               onChange={(e) => setReceived(e.target.value)}
@@ -70,13 +70,13 @@ export function WebhookVerifier() {
           </label>
         </div>
         <div className="rounded-xl bg-ink px-4 py-3 font-mono text-[12.5px] text-[#e9e7f5]">
-          <span className="text-[#b7b3cf]">X-Koozle-Signature: </span>
+          <span className="text-[#b7b3cf]">X-Tailbee-Signature: </span>
           <span className="break-all">{sig || "…"}</span>
         </div>
         {check && (
           <p className={`flex items-center gap-2 text-[14px] font-semibold ${ok ? "text-mint-ink" : "text-coral-ink"}`}>
             {ok ? <CheckCircle2 className="size-5" /> : <XCircle className="size-5" />}
-            {ok ? "Signatures match: the request came from Koozle and the body is unchanged." : "No match. Check the secret, and sign the raw bytes before parsing the JSON."}
+            {ok ? "Signatures match: the request came from Tailbee and the body is unchanged." : "No match. Check the secret, and sign the raw bytes before parsing the JSON."}
           </p>
         )}
       </div>

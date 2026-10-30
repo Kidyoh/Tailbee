@@ -21,9 +21,9 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/secrets"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/secrets"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 const shardPrefix = "logs-"
@@ -77,7 +77,7 @@ func Open(dir string, log *slog.Logger) (*Store, error) {
 		sources: map[int64]model.Container{},
 		byExt:   map[string]int64{},
 	}
-	if _, err := meta.Exec(metaSchema + intelSchema + authSchema); err != nil {
+	if _, err := meta.Exec(metaSchema + intelSchema + authSchema + fleetSchema); err != nil {
 		meta.Close()
 		return nil, fmt.Errorf("meta schema: %w", err)
 	}

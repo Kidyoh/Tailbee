@@ -21,7 +21,8 @@ export const API_TAGS: { tag: string; title: string; blurb: string }[] = [
   { tag: "patterns", title: "Patterns", blurb: "Log templates, their trends, and window comparisons." },
   { tag: "anomalies", title: "Anomalies & incidents", blurb: "Anomalies, incidents and container events." },
   { tag: "alerts", title: "Alerts", blurb: "Rules, channels, history and rule previews." },
-  { tag: "containers", title: "Containers", blurb: "Every container Koozle knows about." },
+  { tag: "containers", title: "Containers", blurb: "Every container Tailbee knows about." },
+  { tag: "hosts", title: "Hosts", blurb: "Hosts sending logs, join tokens, and revoking a host." },
   { tag: "overview", title: "Overview", blurb: "The numbers behind the overview page." },
   { tag: "searches", title: "Saved searches", blurb: "Save and list searches." },
   { tag: "auth", title: "Authentication", blurb: "Sign-in, sessions, setup and API tokens." },
@@ -32,10 +33,10 @@ export const API_TAGS: { tag: string; title: string; blurb: string }[] = [
 export const DOCS: DocSection[] = [
   {
     title: "Getting started",
-    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
+    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("setup", "One-command setup"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
   },
   {
-    title: "Using Koozle",
+    title: "Using Tailbee",
     pages: [
       page("overview", "The overview"),
       page("live-logs", "Live logs"),
@@ -47,14 +48,18 @@ export const DOCS: DocSection[] = [
     ],
   },
   {
-    title: "Operating Koozle",
+    title: "Fleet",
+    pages: [page("fleet", "Multiple hosts"), page("kubernetes", "Kubernetes")],
+  },
+  {
+    title: "Operating Tailbee",
     pages: [
       page("configuration", "Configuration"),
       page("retention", "Retention & disk"),
       page("security", "Security & accounts"),
       page("reverse-proxy", "Reverse proxies & HTTPS"),
       page("backups", "Backups & data"),
-      page("monitoring", "Monitoring Koozle"),
+      page("monitoring", "Monitoring Tailbee"),
       page("cli", "Command line"),
       page("troubleshooting", "Troubleshooting"),
     ],

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 func TestPipelineEndToEnd(t *testing.T) {

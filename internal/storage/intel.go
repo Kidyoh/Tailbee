@@ -3,7 +3,7 @@ package storage
 import (
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 // TemplateRecord is a persisted log template (pattern).

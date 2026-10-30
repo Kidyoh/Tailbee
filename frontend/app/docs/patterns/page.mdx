@@ -2,7 +2,7 @@ export const metadata = { title: "Patterns", alternates: { canonical: "/docs/pat
 
 # Patterns
 
-A million lines rarely contain a million different messages. Koozle groups every line into a **template** (a pattern) as it arrives, so you read the short list instead of the flood, and the message you have never seen before stands out.
+A million lines rarely contain a million different messages. Tailbee groups every line into a **template** (a pattern) as it arrives, so you read the short list instead of the flood, and the message you have never seen before stands out.
 
 ```text
 request completed route=/api/cart status=200 duration_ms=11
@@ -13,7 +13,7 @@ request completed route=<*> status=<NUM> duration_ms=<NUM>
 
 ## How lines become templates
 
-A Drain-style miner runs per container and level. Before comparing a line with the templates it knows, Koozle masks the parts of each word that contain digits:
+A Drain-style miner runs per container and level. Before comparing a line with the templates it knows, Tailbee masks the parts of each word that contain digits:
 
 | Placeholder | Stands for | Example |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Templates are stored, so counts, trends and "first seen" survive restarts.
 <Screenshot src="/screenshots/patterns-light.png" alt="The Patterns page with a treemap" caption="Templates sized by volume. One is new today." />
 
 - Browse templates as a **treemap**, a **sunburst** or a **table**, sized by volume.
-- **New** marks templates Koozle has only recently seen for the first time.
+- **New** marks templates Tailbee has only recently seen for the first time.
 - Open a template to see its **volume over time** and example lines.
 - Jump to its lines with the query `template:<id>`.
 
@@ -47,5 +47,5 @@ Templates are stored, so counts, trends and "first seen" survive restarts.
 <Screenshot src="/docs/patterns-compare.png" alt="Comparing templates between two time windows" />
 
 <Callout type="tip">
-  New warning and error templates, and sudden surges of one template, are also [anomalies](/docs/anomalies): Koozle tells you about them without you opening this page.
+  New warning and error templates, and sudden surges of one template, are also [anomalies](/docs/anomalies): Tailbee tells you about them without you opening this page.
 </Callout>

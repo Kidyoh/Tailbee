@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 // IsSourceFilter reports whether the filter is answered from container metadata.

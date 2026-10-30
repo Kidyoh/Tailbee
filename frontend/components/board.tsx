@@ -20,7 +20,7 @@ interface Box {
 const BOXES: Box[] = [
   {
     name: "api",
-    image: "koozle-demo/api:2.5.0-rc.3",
+    image: "tailbee-demo/api:2.5.0-rc.3",
     tint: "bg-peach text-coral-ink",
     status: "incident",
     badges: [
@@ -45,7 +45,7 @@ const BOXES: Box[] = [
   },
   {
     name: "worker",
-    image: "koozle-demo/worker:3.1.0",
+    image: "tailbee-demo/worker:3.1.0",
     tint: "bg-lilac text-violet-ink",
     status: "healthy",
     badges: [{ text: "Healthy", tone: "healthy" }],
@@ -78,7 +78,7 @@ const BOXES: Box[] = [
   },
   {
     name: "web",
-    image: "koozle-demo/web:1.8.2",
+    image: "tailbee-demo/web:1.8.2",
     tint: "bg-soft text-ink-2",
     status: "healthy",
     badges: [{ text: "Healthy", tone: "healthy" }],

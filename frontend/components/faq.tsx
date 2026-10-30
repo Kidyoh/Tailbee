@@ -1,11 +1,11 @@
 import { ChevronDown } from "lucide-react";
 
 const FAQ = [
-  ["Does Koozle need a database or other services?", "No. It is one static binary with the web UI and SQLite built in. Logs are stored in one file per day under the data directory, so retention is just deleting old files."],
+  ["Does Tailbee need a database or other services?", "No. It is one static binary with the web UI and SQLite built in. Logs are stored in one file per day under the data directory, so retention is just deleting old files."],
   ["How much disk does it use?", "Roughly 400 bytes per line including the search index. The default cap is 5 GB (about 12 million lines) and 7 days; both are configurable, and you can set shorter retention per container or label."],
   ["Is it safe to expose on a network?", "Sign-in is required by default, with a one-time setup code printed in the server log for the first admin. Passwords use argon2id, sessions are HttpOnly cookies, failed logins are rate limited and alert credentials are encrypted at rest. Put it behind HTTPS (any reverse proxy) when it leaves localhost."],
   ["Does it send my logs anywhere?", "No. There is no telemetry. The only outbound requests are the alert notifications you configure."],
-  ["Can I use it with Kubernetes or several hosts?", "Today Koozle watches the Docker host it runs on. Agents for multi-host fleets and Kubernetes are on the roadmap, along with a ClickHouse backend for large installations."],
+  ["Can I use it with Kubernetes or several hosts?", "Today Tailbee watches the Docker host it runs on. Agents for multi-host fleets and Kubernetes are on the roadmap, along with a ClickHouse backend for large installations."],
   ["What does the anomaly detection actually do?", "For every container and log pattern it keeps a robust baseline of per-minute counts, with an hour-of-day profile. It flags error spikes, surging or brand-new error patterns, containers that go silent, crash loops, OOM kills and crashes, and groups what happens together into one incident."],
   ["Can I script against it?", "Yes. Everything in the UI is a REST endpoint with an OpenAPI description, plus Server-Sent Events for live streams. Create an API token under Settings and send it as a Bearer token; it also lets Prometheus scrape /metrics."],
 ];

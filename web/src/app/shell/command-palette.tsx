@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Bell, BellPlus, Bookmark, KeyRound, LogOut, Settings, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, Puzzle, ScrollText, Search, Siren, type LucideIcon } from "lucide-react";
+import { Bell, BellPlus, Bookmark, KeyRound, LogOut, Settings, Clock, FlaskConical, Keyboard, LayoutDashboard, Moon, Puzzle, ScrollText, Search, Server, Siren, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ContainerTag } from "@/components/log/container-tag";
 import { containerStatus, StatusDot } from "@/components/log/status-dot";
@@ -95,6 +95,9 @@ export function CommandPalette() {
               </Item>
               <Item icon={Siren} value="go anomalies incidents" onSelect={() => run(() => void navigate({ to: "/anomalies" }))} hint="G A">
                 Anomalies & incidents
+              </Item>
+              <Item icon={Server} value="go hosts agents fleet add host" onSelect={() => run(() => void navigate({ to: "/hosts" }))} hint="G H">
+                Hosts
               </Item>
               <Item icon={Bell} value="go alerts rules channels" onSelect={() => run(() => void navigate({ to: "/alerts" }))} hint="G R">
                 Alerts

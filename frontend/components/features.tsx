@@ -43,7 +43,7 @@ export function Features() {
           </>
         }
       >
-        From the first line to the last incident, everything has a place. Koozle reads all of it, so you only read what matters.
+        From the first line to the last incident, everything has a place. Tailbee reads all of it, so you only read what matters.
       </Heading>
       <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
         {BIG.map(({ n, bg, Illo, title, text }) => (

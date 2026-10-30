@@ -1,38 +1,43 @@
-// Command koozle runs the Koozle hub: Docker log discovery, ingest, storage, API and UI in
+// Command tailbee runs the Tailbee hub: Docker log discovery, ingest, storage, API and UI in
 // a single process.
 package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/alerts"
-	"github.com/kidyoh/koozle/internal/anomaly"
-	"github.com/kidyoh/koozle/internal/api"
-	"github.com/kidyoh/koozle/internal/auth"
-	"github.com/kidyoh/koozle/internal/config"
-	"github.com/kidyoh/koozle/internal/demo"
-	"github.com/kidyoh/koozle/internal/docker"
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/metrics"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/registry"
-	"github.com/kidyoh/koozle/internal/sandbox"
-	"github.com/kidyoh/koozle/internal/secrets"
-	"github.com/kidyoh/koozle/internal/server"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/sqlite"
-	"github.com/kidyoh/koozle/internal/templates"
+	"github.com/kidyoh/tailbee/internal/alerts"
+	"github.com/kidyoh/tailbee/internal/anomaly"
+	"github.com/kidyoh/tailbee/internal/api"
+	"github.com/kidyoh/tailbee/internal/auth"
+	"github.com/kidyoh/tailbee/internal/certs"
+	"github.com/kidyoh/tailbee/internal/config"
+	"github.com/kidyoh/tailbee/internal/demo"
+	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/fleet"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/metrics"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/registry"
+	"github.com/kidyoh/tailbee/internal/sandbox"
+	"github.com/kidyoh/tailbee/internal/secrets"
+	"github.com/kidyoh/tailbee/internal/server"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/templates"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -42,6 +47,11 @@ func main() {
 	cmd := ""
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
+	}
+	if cmd != "agent" && cmd != "setup" {
+		// After `tailbee setup` with systemd, commands such as `tailbee hosts token` and
+		// `tailbee status` find the hub's settings there.
+		loadEnvFile("/etc/tailbee/tailbee.env")
 	}
 	var err error
 	switch cmd {
@@ -53,18 +63,53 @@ func main() {
 		err = healthcheck()
 	case "reset-password":
 		err = resetPassword(os.Args[2:])
+	case "agent":
+		if len(os.Args) > 2 && os.Args[2] == "install" {
+			err = runSetup(os.Args[3:], "agent")
+		} else {
+			err = runAgent(os.Args[2:])
+		}
+	case "setup":
+		err = runSetup(os.Args[2:], "")
+	case "status":
+		err = runStatus()
+	case "doctor":
+		err = runDoctor()
+	case "hosts":
+		err = runHosts(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Println("usage: koozle [serve|openapi|healthcheck|reset-password USER|version]\n\nConfiguration is read from KOOZLE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec koozle /koozle reset-password admin")
+		fmt.Println("usage: tailbee [serve|setup|agent|hosts token|status|doctor|openapi|healthcheck|reset-password USER|version]\n\n  serve     run the hub (default)\n  setup     set Tailbee up on this machine: account, domain, HTTPS, DNS, service\n  agent     ship this host's container logs to a hub (tailbee agent -h; tailbee agent install)\n  hosts     create a join token for a new host (tailbee hosts token -h)\n  status    is it running, its address, certificate, storage and hosts\n  doctor    check DNS, ports, certificate, Docker access and disk, with fixes\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "koozle:", err)
+		fmt.Fprintln(os.Stderr, "tailbee:", err)
 		os.Exit(1)
 	}
 }
+
+// loadEnvFile sets KEY=VALUE pairs from path that are not already in the environment.
+func loadEnvFile(path string) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.HasPrefix(line, "#") || os.Getenv(k) != "" {
+			continue
+		}
+		if uq, err := strconv.Unquote(v); err == nil && strings.HasPrefix(v, `"`) {
+			v = uq
+		}
+		_ = os.Setenv(k, v)
+	}
+}
+
+func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func printOpenAPI() error {
 	b, err := json.MarshalIndent(api.Spec(), "", "  ")
@@ -89,7 +134,13 @@ func healthcheck() error {
 		host = "127.0.0.1"
 	}
 	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	scheme := "http"
+	if cfg.TLS.Domain != "" || cfg.TLS.CertFile != "" || cfg.TLS.SelfSigned {
+		// Our own certificate on loopback: the name won't match 127.0.0.1, and that's fine here.
+		scheme = "https"
+		c.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // local health probe
+	}
+	resp, err := c.Get(scheme + "://" + net.JoinHostPort(host, port) + "/healthz")
 	if err != nil {
 		return err
 	}
@@ -120,7 +171,7 @@ func authConfig(cfg config.Config) auth.Config {
 // enabled admin again, signed out everywhere. Safe to run while the server is up.
 func resetPassword(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: koozle reset-password USERNAME")
+		return errors.New("usage: tailbee reset-password USERNAME")
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -194,6 +245,23 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// HTTPS on its own (automatic certificates, files or self-signed).
+	tlsOpts := certs.Options{Domain: cfg.TLS.Domain, Email: cfg.TLS.Email, CertFile: cfg.TLS.CertFile, KeyFile: cfg.TLS.KeyFile,
+		SelfSigned: cfg.TLS.SelfSigned, DataDir: cfg.DataDir, Directory: cfg.TLS.Directory, CAFile: cfg.TLS.CAFile}
+	var tlsSrv *certs.Server
+	var httpLn net.Listener
+	if tlsOpts.Enabled() {
+		if tlsSrv, err = certs.Setup(tlsOpts, log); err != nil {
+			ln.Close()
+			return err
+		}
+		if tlsSrv.HTTP != nil && cfg.TLS.HTTPAddr != "" {
+			if httpLn, err = net.Listen("tcp", cfg.TLS.HTTPAddr); err != nil {
+				ln.Close()
+				return fmt.Errorf("plain-HTTP port for certificate challenges and redirects: %w", err)
+			}
+		}
+	}
 	store, err := sqlite.Open(cfg.DataDir, log)
 	if err != nil {
 		ln.Close()
@@ -241,7 +309,7 @@ func serve() error {
 		go sb.Run(ctx)
 		log.Warn("sandbox: running as a public demo; anyone can sign in", "user", cfg.Sandbox.User, "reset", time.Duration(cfg.Sandbox.Reset))
 		if cfg.Docker.Enabled {
-			log.Warn("sandbox: Docker discovery is on, so visitors will see this host's real container logs; set KOOZLE_DOCKER=false for a public demo")
+			log.Warn("sandbox: Docker discovery is on, so visitors will see this host's real container logs; set TAILBEE_DOCKER=false for a public demo")
 		}
 	}
 
@@ -282,9 +350,13 @@ func serve() error {
 			}
 		},
 	})
+	scheme := "http"
+	if tlsSrv != nil {
+		scheme = "https"
+	}
 	publicURL := cfg.PublicURL
 	if publicURL == "" {
-		publicURL = "http://" + displayAddr(ln.Addr())
+		publicURL = scheme + "://" + displayAddr(ln.Addr())
 	}
 	sender := alerts.NewSender()
 	if cfg.Sandbox.Enabled {
@@ -300,18 +372,26 @@ func serve() error {
 	pipeDone := make(chan struct{})
 	go func() { pipe.Run(pipeCtx); close(pipeDone) }()
 
+	// Agents on other hosts feed the same registry, pipeline and engine.
+	fleetHub := fleet.NewHub(store, reg, pipe, engine, log)
+
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
-		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb}
+		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb,
+		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image()}
+	if tlsSrv != nil {
+		deps.TLSFingerprint = tlsSrv.Fingerprint
+	}
+	fleetHub.PublicURL, fleetHub.Image, fleetHub.Fingerprint = cfg.PublicURL, image(), deps.TLSFingerprint
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
 		self, _ := os.Hostname() // the short container ID when running in Docker
-		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, reg, store, pipe, log)
+		sink := &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine}
+		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, sink, log)
 		if err != nil {
 			log.Warn("docker: client init failed; live discovery disabled", "err", err)
 		} else {
 			deps.DockerStatus = func() *docker.Status { s := w.Status(); return &s }
-			w.SetEventRecorder(engine)
 			watcherDone = make(chan struct{})
 			go func() { w.Run(ctx); close(watcherDone) }()
 		}
@@ -334,18 +414,32 @@ func serve() error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	log.Info("koozle ready", "version", version, "addr", "http://"+displayAddr(ln.Addr()), "data", cfg.DataDir,
+	var httpSrv *http.Server
+	if tlsSrv != nil {
+		srv.TLSConfig = tlsSrv.TLS
+		if httpLn != nil {
+			httpSrv = &http.Server{Handler: tlsSrv.HTTP, ReadHeaderTimeout: 10 * time.Second}
+			go func() { _ = httpSrv.Serve(httpLn) }()
+		}
+	}
+	log.Info("tailbee ready", "version", version, "addr", scheme+"://"+displayAddr(ln.Addr()), "url", publicURL, "tls", tlsOpts.Mode(), "data", cfg.DataDir,
 		"docker", cfg.Docker.Enabled, "demo", cfg.Demo.Enabled, "auth", authSvc.Mode(), "startup", time.Since(started).Round(time.Millisecond))
 	if code := authSvc.SetupCode(); code != "" {
-		log.Warn("auth: no accounts yet — open Koozle and create the admin account with this one-time setup code",
+		log.Warn("auth: no accounts yet — open Tailbee and create the admin account with this one-time setup code",
 			"setup_code", code, "url", publicURL)
 	}
 	if authSvc.Mode() == auth.ModeNone {
-		log.Warn("auth: authentication is disabled (KOOZLE_AUTH=none); anyone who can reach this port has full access")
+		log.Warn("auth: authentication is disabled (TAILBEE_AUTH=none); anyone who can reach this port has full access")
 	}
 
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }()
+	go func() {
+		if tlsSrv != nil {
+			serveErr <- srv.ServeTLS(ln, "", "")
+		} else {
+			serveErr <- srv.Serve(ln)
+		}
+	}()
 
 	select {
 	case <-ctx.Done():
@@ -358,6 +452,9 @@ func serve() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	if httpSrv != nil {
+		_ = httpSrv.Shutdown(shutdownCtx)
+	}
 	stop()
 	dm.Stop()
 	if watcherDone != nil {

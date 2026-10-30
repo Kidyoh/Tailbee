@@ -1,11 +1,11 @@
-# Koozle with Docker discovery. Start with: docker compose -f deploy/docker-compose.yml up -d
+# Tailbee with Docker discovery. Start with: docker compose -f deploy/docker-compose.yml up -d
 services:
-  koozle:
-    image: ghcr.io/kidyoh/koozle:latest
+  tailbee:
+    image: ghcr.io/kidyoh/tailbee:latest
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    container_name: koozle
+    container_name: tailbee
     restart: unless-stopped
     # Runs as root by default (the socket is root-owned). To run unprivileged instead:
     # user: "65532"
@@ -14,16 +14,16 @@ services:
       - "7070:7070"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - koozle-data:/data
+      - tailbee-data:/data
     environment:
-      KOOZLE_RETENTION: 7d
-      KOOZLE_RETENTION_SIZE: 5GB
-      # First start: find the setup code with `docker logs koozle 2>&1 | grep setup_code`,
+      TAILBEE_RETENTION: 7d
+      TAILBEE_RETENTION_SIZE: 5GB
+      # First start: find the setup code with `docker logs tailbee 2>&1 | grep setup_code`,
       # or create the admin from the environment instead:
-      # KOOZLE_ADMIN_PASSWORD: change-me-please
-      # KOOZLE_PUBLIC_URL: https://logs.example.com
-      # KOOZLE_DEMO: "true"
+      # TAILBEE_ADMIN_PASSWORD: change-me-please
+      # TAILBEE_PUBLIC_URL: https://logs.example.com
+      # TAILBEE_DEMO: "true"
     labels:
-      koozle.ignore: "true" # don't ingest Koozle's own logs
+      tailbee.ignore: "true" # don't ingest Tailbee's own logs
 volumes:
-  koozle-data:
+  tailbee-data:

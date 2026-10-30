@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 // Registry is a concurrency-safe set of containers keyed by source ID.

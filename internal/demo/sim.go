@@ -8,9 +8,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/ingest"
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/ingest"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 type route struct {
@@ -432,11 +432,11 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, sc Scenario, phase Phase)
 		if tsc == ScenarioBadDeploy {
 			version = fmt.Sprintf("2.5.0-rc.%d", (t.UnixNano()/int64(s.opts.Period))%9+1)
 		}
-		s.deploy(t, version, "api redeployed with koozle-demo/api:"+version)
+		s.deploy(t, version, "api redeployed with tailbee-demo/api:"+version)
 	}
 	for _, t := range ticks(t0, dt, s.opts.Period, start+lat+errs+loop-8*time.Second) {
 		if ScenarioAt(t, s.opts.Period) == ScenarioBadDeploy {
-			s.deploy(t, "2.4.9", "api rolled back to koozle-demo/api:2.4.9")
+			s.deploy(t, "2.4.9", "api rolled back to tailbee-demo/api:2.4.9")
 		}
 	}
 	loopStart := start + lat + errs
@@ -452,7 +452,7 @@ func (s *sim) periodic(t0 time.Time, dt time.Duration, sc Scenario, phase Phase)
 }
 
 func (s *sim) deploy(t time.Time, version, msg string) {
-	s.event(SvcAPI, t, storage.EventDeploy, msg, 0, map[string]string{"image": "koozle-demo/api:" + version})
+	s.event(SvcAPI, t, storage.EventDeploy, msg, 0, map[string]string{"image": "tailbee-demo/api:" + version})
 	s.add(SvcAPI, t.Add(800*time.Millisecond), model.StreamStdout, jsonLine(map[string]any{
 		"time": t.Add(800 * time.Millisecond).UTC().Format(time.RFC3339Nano), "level": "info", "logger": "main", "msg": "starting api", "version": version, "pool_max_open": 20,
 	}))

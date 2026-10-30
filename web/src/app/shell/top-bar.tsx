@@ -21,12 +21,13 @@ const TITLES: Record<string, string> = {
   "/patterns": "Patterns",
   "/anomalies": "Anomalies",
   "/alerts": "Alerts",
+  "/hosts": "Hosts",
   "/settings": "Settings",
 };
 
 function titleFor(path: string): string {
   if (path.startsWith("/incidents/")) return "Incident";
-  return TITLES[path] ?? "Koozle";
+  return TITLES[path] ?? "Tailbee";
 }
 
 export function TopBar() {

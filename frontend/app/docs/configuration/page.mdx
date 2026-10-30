@@ -1,8 +1,8 @@
-export const metadata = { title: "Configuration", description: "Every Koozle setting, as environment variables or config.yaml, with a builder.", alternates: { canonical: "/docs/configuration" } };
+export const metadata = { title: "Configuration", description: "Every Tailbee setting, as environment variables or config.yaml, with a builder.", alternates: { canonical: "/docs/configuration" } };
 
 # Configuration
 
-Everything has a default, so most installs set nothing at all. Settings come from **environment variables** (`KOOZLE_*`) and, optionally, a **YAML file**; environment variables win.
+Everything has a default, so most installs set nothing at all. Settings come from **environment variables** (`TAILBEE_*`) and, optionally, a **YAML file**; environment variables win.
 
 ## Build your configuration
 
@@ -18,7 +18,7 @@ Durations accept `s`, `m`, `h`, `d` and `w` (`90s`, `12h`, `7d`, `2w`). Sizes ac
 
 ## The config file
 
-Koozle reads `./config.yaml` if it exists, or the file named by `KOOZLE_CONFIG`. A file named explicitly must exist; the default one is optional. Per-container [retention rules](/docs/retention#per-container-rules) can only be set here.
+Tailbee reads `./config.yaml` if it exists, or the file named by `TAILBEE_CONFIG`. A file named explicitly must exist; the default one is optional. Per-container [retention rules](/docs/retention#per-container-rules) can only be set here.
 
 ```yaml title="config.yaml"
 addr: ":7070"
@@ -31,7 +31,7 @@ docker:
   enabled: true
   host: ""             # defaults to DOCKER_HOST or the local socket
   backfill: 500        # lines read from a container's existing log the first time it's seen
-  ignore_label: koozle.ignore
+  ignore_label: tailbee.ignore
 
 demo:
   enabled: false
@@ -60,29 +60,29 @@ auth:
     admins: []
 
 # Encrypts alert channel credentials at rest. Leave empty to generate data_dir/secret.key;
-# set it (or KOOZLE_SECRET_KEY) to keep the key out of the data volume.
+# set it (or TAILBEE_SECRET_KEY) to keep the key out of the data volume.
 secret_key: ""
 ```
 
-To use it with Docker, mount it and point Koozle at it:
+To use it with Docker, mount it and point Tailbee at it:
 
 ```sh
-docker run … -v ./config.yaml:/config.yaml:ro -e KOOZLE_CONFIG=/config.yaml ghcr.io/kidyoh/koozle:latest
+docker run … -v ./config.yaml:/config.yaml:ro -e TAILBEE_CONFIG=/config.yaml ghcr.io/kidyoh/tailbee:latest
 ```
 
 ## Invalid settings
 
-Koozle refuses to start on a value it cannot parse and names every bad setting at once, for example:
+Tailbee refuses to start on a value it cannot parse and names every bad setting at once, for example:
 
 ```text
-koozle: invalid environment: KOOZLE_RETENTION: invalid duration "a week"; KOOZLE_AUTH: must be local, proxy or none (got "oidc")
+tailbee: invalid environment: TAILBEE_RETENTION: invalid duration "a week"; TAILBEE_AUTH: must be local, proxy or none (got "oidc")
 ```
 
 ## Ignoring containers
 
-Give a container the label `koozle.ignore` (any value except `false`) and Koozle does not tail it. Koozle skips its own container automatically.
+Give a container the label `tailbee.ignore` (any value except `false`) and Tailbee does not tail it. Tailbee skips its own container automatically.
 
 ```yaml
 labels:
-  koozle.ignore: "true"
+  tailbee.ignore: "true"
 ```

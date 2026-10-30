@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight } from "lucide-react";
 import { useState } from "react";
 
 const NODES = {
-  docker: { title: "Docker socket", text: "Koozle follows Docker's event stream and attaches a reader to every container as it starts, resuming from a checkpoint after a restart. It only makes read calls." },
+  docker: { title: "Docker socket", text: "Tailbee follows Docker's event stream and attaches a reader to every container as it starts, resuming from a checkpoint after a restart. It only makes read calls." },
   demo: { title: "Demo simulator", text: "Generates a five-service shop's logs and container events, including one scripted incident per period. Off unless you enable demo mode." },
   ingest: { title: "Ingest pipeline", text: "Strips ANSI codes, parses JSON and logfmt fields, detects the level and a request ID, then writes lines in batches. Readers apply backpressure: they lag, never drop." },
   templates: { title: "Template miner", text: "A Drain-style miner per container and level clusters every line into a template as it arrives, masking numbers, IPs, UUIDs and IDs." },

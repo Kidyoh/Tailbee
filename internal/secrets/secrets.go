@@ -1,7 +1,7 @@
 // Package secrets encrypts small values at rest (alert channel credentials) with
 // AES-256-GCM.
 //
-// The key comes from KOOZLE_SECRET_KEY when set, otherwise from secret.key in the data
+// The key comes from TAILBEE_SECRET_KEY when set, otherwise from secret.key in the data
 // directory, created on first start. Keeping the key outside the data volume (the env var)
 // means a copy of the volume or a backup of meta.db does not expose credentials.
 package secrets
@@ -61,7 +61,7 @@ func ParseKey(s string) []byte {
 // with a random key when missing. The second result says where the key came from.
 func LoadKey(dir, env string) ([]byte, string, error) {
 	if env != "" {
-		return ParseKey(env), "KOOZLE_SECRET_KEY", nil
+		return ParseKey(env), "TAILBEE_SECRET_KEY", nil
 	}
 	path := filepath.Join(dir, KeyFile)
 	if b, err := os.ReadFile(path); err == nil {

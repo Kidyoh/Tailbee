@@ -1,4 +1,4 @@
-// Package query implements the Koozle search language:
+// Package query implements the Tailbee search language:
 //
 //	level:error container:api,worker "connection reset" -healthcheck since:2h duration_ms:>500 /time(d)?out/i
 //
@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kidyoh/koozle/internal/model"
+	"github.com/kidyoh/tailbee/internal/model"
 )
 
 // Key identifies the kind of a filter term.

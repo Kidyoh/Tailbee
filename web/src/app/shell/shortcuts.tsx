@@ -15,6 +15,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["G", "P"], label: "Go to patterns" },
   { keys: ["G", "A"], label: "Go to anomalies" },
   { keys: ["G", "R"], label: "Go to alert rules" },
+  { keys: ["G", "H"], label: "Go to hosts" },
   { keys: ["["], label: "Toggle sidebar" },
   { keys: ["T"], label: "Toggle theme" },
   { keys: ["Space"], label: "Pause / resume live tail" },
@@ -39,7 +40,7 @@ export function useGlobalShortcuts() {
       const k = e.key;
       if (pendingG && Date.now() - pendingG < 1200) {
         pendingG = 0;
-        const routes = { o: "/", l: "/logs", e: "/explore", p: "/patterns", a: "/anomalies", r: "/alerts" } as const;
+        const routes = { o: "/", l: "/logs", e: "/explore", p: "/patterns", a: "/anomalies", r: "/alerts", h: "/hosts" } as const;
         const to = routes[k as keyof typeof routes] ?? null;
         if (to) {
           e.preventDefault();
@@ -65,7 +66,7 @@ export function ShortcutSheet() {
   const setOpen = useUI((s) => s.setShortcuts);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent title="Keyboard shortcuts" description="Koozle is designed to be driven from the keyboard.">
+      <DialogContent title="Keyboard shortcuts" description="Tailbee is designed to be driven from the keyboard.">
         <ul className="grid gap-1 px-5 pb-5 pt-3">
           {SHORTCUTS.map((s) => (
             <li key={s.label} className="flex h-8 items-center justify-between border-b border-border/60 text-sm last:border-0">

@@ -1,4 +1,4 @@
-# Koozle build tasks.
+# Tailbee build tasks.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
@@ -6,7 +6,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 
 all: build
 
-build: web go ## Build UI and the single binary into bin/koozle
+build: web go ## Build UI and the single binary into bin/tailbee
 
 web: web/node_modules
 	cd web && npm run build
@@ -16,10 +16,10 @@ web/node_modules: web/package-lock.json
 	@touch $@
 
 go:
-	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/koozle ./cmd/hub
+	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/tailbee ./cmd/hub
 
 dev: ## Run the backend in demo mode; run `npm run dev` in web/ for the UI with hot reload
-	KOOZLE_DEMO=1 go run ./cmd/hub
+	TAILBEE_DEMO=1 go run ./cmd/hub
 
 openapi: ## Regenerate the OpenAPI spec and the TypeScript client types
 	go run ./cmd/hub openapi > api/openapi.json
@@ -42,7 +42,7 @@ e2e: build ## Playwright flows against the real binary
 	cd web && npx playwright test
 
 docker:
-	docker build -f deploy/Dockerfile --build-arg VERSION=$(VERSION) -t koozle:$(VERSION) -t koozle:latest .
+	docker build -f deploy/Dockerfile --build-arg VERSION=$(VERSION) -t tailbee:$(VERSION) -t tailbee:latest .
 
 loadtest: ## Ingest throughput benchmark (see scripts/loadtest)
 	go run ./scripts/loadtest -rate 10000 -duration 30s

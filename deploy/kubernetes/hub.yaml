@@ -1,0 +1,133 @@
+# Tailbee hub in Kubernetes: one replica with a persistent volume, a Service, and an
+# optional Ingress. Agents in the same cluster reach it at http://tailbee.tailbee.svc:7070.
+#
+#   kubectl create namespace tailbee
+#   kubectl -n tailbee create secret generic tailbee-admin --from-literal=password='choose-a-long-one'
+#   kubectl apply -f hub.yaml
+#
+# Then add the cluster's nodes from the UI (Hosts → Add a host → Kubernetes), or apply
+# http://tailbee.tailbee.svc:7070/api/v1/agent/kubernetes.yaml?token=… from inside the cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailbee
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tailbee-data
+  namespace: tailbee
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tailbee
+  namespace: tailbee
+  labels:
+    app.kubernetes.io/name: tailbee
+spec:
+  replicas: 1 # one writer: SQLite in the volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tailbee
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tailbee
+      annotations:
+        tailbee.ignore: "true"
+    spec:
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: tailbee
+          image: ghcr.io/kidyoh/tailbee:latest
+          ports:
+            - name: http
+              containerPort: 7070
+          env:
+            - name: TAILBEE_DOCKER
+              value: "false" # pods come from agents; there is no Docker socket here
+            - name: TAILBEE_RETENTION
+              value: 7d
+            - name: TAILBEE_RETENTION_SIZE
+              value: 8GB # below the volume size
+            - name: TAILBEE_TRUSTED_PROXIES
+              value: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+            - name: TAILBEE_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tailbee-admin
+                  key: password
+            # - name: TAILBEE_PUBLIC_URL
+            #   value: https://logs.example.com
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: tailbee-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tailbee
+  namespace: tailbee
+spec:
+  selector:
+    app.kubernetes.io/name: tailbee
+  ports:
+    - name: http
+      port: 7070
+      targetPort: http
+# ---
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: tailbee
+#   namespace: tailbee
+#   annotations:
+#     nginx.ingress.kubernetes.io/proxy-buffering: "off"   # live tail (Server-Sent Events)
+#     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+# spec:
+#   rules:
+#     - host: logs.example.com
+#       http:
+#         paths:
+#           - path: /
+#             pathType: Prefix
+#             backend:
+#               service:
+#                 name: tailbee
+#                 port:
+#                   name: http

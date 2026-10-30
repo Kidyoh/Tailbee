@@ -34,7 +34,7 @@ export const useUI = create<UIState>()(
       setHost: (host) => set({ host }),
       openContext: (contextEntryId) => set({ contextEntryId }),
     }),
-    { name: "koozle-ui", partialize: (s) => ({ sidebarCollapsed: s.sidebarCollapsed, host: s.host }) },
+    { name: "tailbee-ui", partialize: (s) => ({ sidebarCollapsed: s.sidebarCollapsed, host: s.host }) },
   ),
 );
 
@@ -44,4 +44,4 @@ export function withHost(q: string, host: string | null): string {
 }
 
 /** Event used by "/" to focus the active page's search box. */
-export const FOCUS_SEARCH_EVENT = "koozle:focus-search";
+export const FOCUS_SEARCH_EVENT = "tailbee:focus-search";

@@ -129,7 +129,7 @@ function RulesTab({ rules, channels, loading, onEdit, onNew }: { rules: AlertRul
         </span>
         <div>
           <h2 className="text-base font-medium">No alert rules yet</h2>
-          <p className="mt-1 max-w-md text-sm text-fg-muted">Start with incidents — Koozle already detects error spikes, crash loops and OOM kills. Or alert on any log query with a threshold.</p>
+          <p className="mt-1 max-w-md text-sm text-fg-muted">Start with incidents — Tailbee already detects error spikes, crash loops and OOM kills. Or alert on any log query with a threshold.</p>
         </div>
         <div className={cn("flex gap-2", !canEdit && "hidden")}>
           <Button variant="primary" onClick={() => onNew("anomaly")}>

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 // Message is one notification.
@@ -149,7 +149,7 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 	case "slack":
 		text := "*" + headline(m) + "*\n" + m.Body
 		if m.URL != "" {
-			text += "\n<" + m.URL + "|Open in Koozle>"
+			text += "\n<" + m.URL + "|Open in Tailbee>"
 		}
 		return s.postJSON(ctx, cfg["webhook_url"], map[string]any{"text": text}, nil)
 	case "discord":
@@ -157,7 +157,7 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 		if m.URL != "" {
 			embed["url"] = m.URL
 		}
-		return s.postJSON(ctx, cfg["webhook_url"], map[string]any{"username": "Koozle", "embeds": []any{embed}}, nil)
+		return s.postJSON(ctx, cfg["webhook_url"], map[string]any{"username": "Tailbee", "embeds": []any{embed}}, nil)
 	case "telegram":
 		base := strings.TrimRight(cfg["api_url"], "/")
 		if base == "" {
@@ -165,7 +165,7 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 		}
 		text := "<b>" + html.EscapeString(headline(m)) + "</b>\n" + html.EscapeString(m.Body)
 		if m.URL != "" {
-			text += "\n<a href=\"" + html.EscapeString(m.URL) + "\">Open in Koozle</a>"
+			text += "\n<a href=\"" + html.EscapeString(m.URL) + "\">Open in Tailbee</a>"
 		}
 		return s.postJSON(ctx, base+"/bot"+cfg["bot_token"]+"/sendMessage",
 			map[string]any{"chat_id": cfg["chat_id"], "text": text, "parse_mode": "HTML", "disable_web_page_preview": true}, nil)
@@ -175,7 +175,7 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 		if secret := cfg["secret"]; secret != "" {
 			mac := hmac.New(sha256.New, []byte(secret))
 			mac.Write(body)
-			headers["X-Koozle-Signature"] = "sha256=" + hex.EncodeToString(mac.Sum(nil))
+			headers["X-Tailbee-Signature"] = "sha256=" + hex.EncodeToString(mac.Sum(nil))
 		}
 		if cfg["header_name"] != "" {
 			headers[cfg["header_name"]] = cfg["header_value"]
@@ -198,7 +198,7 @@ func (s *Sender) post(ctx context.Context, url string, body []byte, headers map[
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Koozle-Alerts/1")
+	req.Header.Set("User-Agent", "Tailbee-Alerts/1")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -238,11 +238,11 @@ func (s *Sender) sendEmail(c storage.Channel, m Message) error {
 	}
 	body := m.Body
 	if m.URL != "" {
-		body += "\n\nOpen in Koozle: " + m.URL
+		body += "\n\nOpen in Tailbee: " + m.URL
 	}
 	msg := "From: " + cfg["from"] + "\r\n" +
 		"To: " + strings.Join(to, ", ") + "\r\n" +
-		"Subject: [Koozle] " + headline(m) + "\r\n" +
+		"Subject: [Tailbee] " + headline(m) + "\r\n" +
 		"Date: " + m.TS.UTC().Format(time.RFC1123Z) + "\r\n" +
 		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" +
 		strings.ReplaceAll(body, "\n", "\r\n") + "\r\n"

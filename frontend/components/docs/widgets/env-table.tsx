@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SETTINGS, type Setting } from "@/lib/docs/config-ref";
 
-const GROUPS: Setting["group"][] = ["Server", "Docker", "Storage", "Demo", "Authentication", "Secrets", "Diagnostics"];
+const GROUPS: Setting["group"][] = ["Server", "HTTPS", "Docker", "Storage", "Demo", "Authentication", "Secrets", "Diagnostics"];
 
 export function EnvTable() {
   const [q, setQ] = useState("");

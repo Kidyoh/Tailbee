@@ -4,6 +4,30 @@ import { useEventStream, type StreamStatus } from "@/lib/sse";
 
 export const DEFAULT_MAX_LINES = 100_000;
 
+/** How far back a late line may be slotted in: lines from other hosts arrive in batches. */
+const REORDER_WINDOW = 5_000;
+
+/**
+ * Appends e, or slots it in by timestamp among the most recent lines when it arrives late
+ * (agents on other hosts send in batches), so the merged tail reads in time order.
+ */
+export function insertInOrder(b: Entry[], e: Entry) {
+  const last = b[b.length - 1];
+  const t = Date.parse(e.ts);
+  if (!last) {
+    b.push(e);
+    return;
+  }
+  if (Date.parse(last.ts) <= t) {
+    b.push(e);
+    return;
+  }
+  let i = b.length - 1;
+  const stop = Math.max(0, b.length - REORDER_WINDOW);
+  while (i > stop && Date.parse(b[i - 1]!.ts) > t) i--;
+  b.splice(i, 0, e);
+}
+
 export interface LogStream {
   entries: Entry[];
   version: number;
@@ -50,7 +74,7 @@ export function useLogStream(q: string, opts: { paused: boolean; following: bool
     (batch: Entry[]) => {
       const b = buf.current;
       freshAfter.current = b.length ? b[b.length - 1]!.id : 0;
-      for (const e of batch) b.push(e);
+      for (const e of batch) insertInOrder(b, e);
       if (b.length > maxLines) b.splice(0, b.length - Math.floor(maxLines * 0.9));
       if (!followingRef.current) setUnseen((n) => n + batch.length);
       bump();

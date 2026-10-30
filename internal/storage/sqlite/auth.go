@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage"
 )
 
 const authSchema = `

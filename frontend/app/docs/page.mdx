@@ -1,15 +1,15 @@
 export const metadata = { title: "Introduction", alternates: { canonical: "/docs" } };
 
-<DocsHero title="Koozle documentation">Container logs that explain themselves: install it, use it, run it and script it.</DocsHero>
+<DocsHero title="Tailbee documentation">Container logs that explain themselves: install it, use it, run it and script it.</DocsHero>
 
-Koozle is a self-hosted log intelligence platform for Docker. One container with read-only access to the Docker socket gives you a live, searchable and persistent view of every container's logs. It also learns what normal looks like, so it can tell you when something breaks and what happened around it.
+Tailbee is a self-hosted log intelligence platform for Docker. One container with read-only access to the Docker socket gives you a live, searchable and persistent view of every container's logs. It also learns what normal looks like, so it can tell you when something breaks and what happened around it.
 
 It is a single static binary of about 20 MB with the web UI and SQLite built in. There is no database to run, no agent to deploy and no config file to write before the first log line appears.
 
 <Cards>
   <Card href="/docs/quickstart" title="Quickstart" tint="yellow">Running in thirty seconds with Docker, Compose or a single binary.</Card>
   <Card href="/docs/search" title="Search & query language" tint="mint">Every term explained, with a playground that runs in your browser.</Card>
-  <Card href="/docs/anomalies" title="Anomalies & incidents" tint="peach">How Koozle decides something is wrong, with a live simulator.</Card>
+  <Card href="/docs/anomalies" title="Anomalies & incidents" tint="peach">How Tailbee decides something is wrong, with a live simulator.</Card>
   <Card href="/docs/api" title="API" tint="sky">REST and Server-Sent Events, with a request builder for every endpoint.</Card>
 </Cards>
 
@@ -32,9 +32,9 @@ Lines flow from the Docker socket (or the demo simulator) through the ingest pip
 
 ## Compared with a live log viewer
 
-Live log viewers such as Dozzle read logs from Docker on demand and keep nothing themselves. Koozle keeps the same one-command setup and adds:
+Live log viewers such as Dozzle read logs from Docker on demand and keep nothing themselves. Tailbee keeps the same one-command setup and adds:
 
-| Capability | Live log viewer | Koozle |
+| Capability | Live log viewer | Tailbee |
 | --- | --- | --- |
 | Live tail of every container | Yes | Yes |
 | History after a container is removed | No | Yes, with retention by age, size and container |
@@ -42,12 +42,12 @@ Live log viewers such as Dozzle read logs from Docker on demand and keep nothing
 | Patterns, anomalies, incidents | No | Yes |
 | Alerts | Varies | Query and incident rules, five channel types |
 | Multiple hosts, Kubernetes | Often | Not yet: on the roadmap |
-| Start, stop or exec into containers | Often | Not yet: Koozle only reads |
+| Start, stop or exec into containers | Often | Not yet: Tailbee only reads |
 
 ## Where to go next
 
 <Cards cols={3}>
   <Card href="/docs/demo" title="Try the demo">A simulated shop with an incident every ten minutes.</Card>
   <Card href="/docs/configuration" title="Configuration">Every setting, and a builder for your Compose file.</Card>
-  <Card href="/docs/security" title="Security">Accounts, roles, tokens and exposing Koozle safely.</Card>
+  <Card href="/docs/security" title="Security">Accounts, roles, tokens and exposing Tailbee safely.</Card>
 </Cards>

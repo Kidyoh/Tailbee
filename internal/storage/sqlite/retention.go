@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kidyoh/koozle/internal/model"
-	"github.com/kidyoh/koozle/internal/storage"
-	"github.com/kidyoh/koozle/internal/storage/query"
+	"github.com/kidyoh/tailbee/internal/model"
+	"github.com/kidyoh/tailbee/internal/storage"
+	"github.com/kidyoh/tailbee/internal/storage/query"
 )
 
 // ApplyRetention enforces age and size limits. Whole day shards are dropped for the global

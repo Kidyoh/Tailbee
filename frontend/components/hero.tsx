@@ -21,7 +21,7 @@ export function Hero({ version }: { version: string | null }) {
             <br /> themselves.
           </h1>
           <p className="animate-in mt-6 max-w-xl text-[clamp(1.05rem,1.7vw,1.25rem)] font-medium leading-snug text-white [animation-delay:120ms] [text-shadow:0_1px_12px_rgb(20_80_180/0.6),0_1px_0_rgb(18_70_160/0.35)]">
-            Koozle tails every Docker container, remembers every line, and tells you what broke — and why — before you&apos;ve opened a terminal.
+            Tailbee tails every Docker container, remembers every line, and tells you what broke — and why — before you&apos;ve opened a terminal.
           </p>
           <div className="animate-in mt-8 flex flex-wrap items-center justify-center gap-3 [text-shadow:none] [animation-delay:180ms]">
             <a href="#install" className="inline-flex items-center gap-2 rounded-full bg-yellow px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(201_150_0/0.45)] transition-transform hover:-translate-y-0.5 hover:bg-yellow-2">
