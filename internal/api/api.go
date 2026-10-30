@@ -50,6 +50,7 @@ type Deps struct {
 	PublicURL      string             // configured public address (for join commands)
 	Image          string             // container image for join commands
 	TLSFingerprint string             // self-signed hub certificate pin, added to join commands
+	TLSPin         string             // the same certificate's public-key pin, for curl
 	Log            *slog.Logger
 	Now            func() time.Time
 }

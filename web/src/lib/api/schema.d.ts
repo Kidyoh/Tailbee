@@ -1383,9 +1383,17 @@ export interface components {
             version: string;
         };
         JoinCommands: {
+            /** @description An Ansible playbook for an inventory of servers */
+            ansible: string;
             binary: string;
+            /** @description cloud-init user-data for new virtual machines */
+            cloudInit: string;
             docker: string;
             kubernetes: string;
+            /** @description curl … | sudo sh: downloads the agent from the hub and installs it as a service */
+            oneLine: string;
+            /** @description Run on the hub: installs agents on servers over SSH */
+            ssh: string;
         };
         JoinToken: {
             /** Format: date-time */

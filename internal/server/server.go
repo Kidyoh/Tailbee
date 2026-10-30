@@ -40,6 +40,8 @@ func New(deps api.Deps) http.Handler {
 	}
 	if deps.Fleet != nil {
 		mux.Handle("/api/v1/agent/", deps.Fleet.Handler())
+		// The one-line install: curl -fsSL https://hub/join/<token> | sudo sh
+		mux.HandleFunc("GET /join/{token}", deps.Fleet.Join)
 	}
 	mux.Handle("/", web.Handler())
 	var h http.Handler = mux

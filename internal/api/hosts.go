@@ -31,9 +31,13 @@ type LocalHost struct {
 
 // JoinCommands are ready-to-paste ways to add a host with a token.
 type JoinCommands struct {
+	OneLine    string `json:"oneLine" doc:"curl … | sudo sh: downloads the agent from the hub and installs it as a service"`
 	Docker     string `json:"docker"`
 	Binary     string `json:"binary"`
 	Kubernetes string `json:"kubernetes"`
+	SSH        string `json:"ssh" doc:"Run on the hub: installs agents on servers over SSH"`
+	CloudInit  string `json:"cloudInit" doc:"cloud-init user-data for new virtual machines"`
+	Ansible    string `json:"ansible" doc:"An Ansible playbook for an inventory of servers"`
 }
 
 // JoinTokenCreated is returned once, with the token in clear.
@@ -86,9 +90,22 @@ func (s *Server) hubURL(r *http.Request) string {
 	return scheme + "://" + host
 }
 
+// JoinURL is the one-line install's address for a token.
+func JoinURL(hub, token string) string { return strings.TrimRight(hub, "/") + "/join/" + token }
+
+// OneLineFetch is the curl that fetches the install script; with a pin (self-signed hub)
+// curl checks the hub's public key instead of a certificate authority.
+func OneLineFetch(hub, token, pin string) string {
+	if pin != "" && strings.HasPrefix(hub, "https://") {
+		return fmt.Sprintf("curl -fsSL --insecure --pinnedpubkey '%s' %s", pin, JoinURL(hub, token))
+	}
+	return "curl -fsSL " + JoinURL(hub, token)
+}
+
 // JoinCommandsFor builds the commands shown in "Add a host". fingerprint pins a
-// self-signed hub certificate.
-func JoinCommandsFor(hub, token, image, fingerprint string) JoinCommands {
+// self-signed hub certificate for agents, pin the same certificate's key for curl.
+func JoinCommandsFor(hub, token, image, fingerprint, pin string) JoinCommands {
+	fetch := OneLineFetch(hub, token, pin)
 	insecure, envInsecure := "", ""
 	if strings.HasPrefix(hub, "http://") {
 		insecure = " --insecure-http"
@@ -106,7 +123,30 @@ func JoinCommandsFor(hub, token, image, fingerprint string) JoinCommands {
   %s agent`, hub, token, envInsecure, image),
 		Binary:     fmt.Sprintf("curl -fsSL https://tailbee.uk/install.sh | sh\nsudo tailbee agent install --hub %s --token %s%s", hub, token, insecure),
 		Kubernetes: kubectlCommand(hub, token, fingerprint),
+		OneLine:    fetch + " | sudo sh",
+		SSH:        "# on the hub (a token per run is created for you):\nsudo tailbee hosts add root@server-1 admin@server-2\n# or from any machine with SSH access:\nfor h in server-1 server-2; do ssh \"$h\" \"" + strings.ReplaceAll(fetch, `"`, `\"`) + " | sudo sh\"; done",
+		CloudInit: fmt.Sprintf(`#cloud-config
+# user-data for new servers: they join the hub on first boot (needs a token for many hosts)
+runcmd:
+  - %s
+`, yamlQuote(fetch+" | sh")),
+		Ansible: fmt.Sprintf(`# tailbee-agents.yml: ansible-playbook -i inventory tailbee-agents.yml
+# (needs a token for many hosts)
+- name: Tailbee agents
+  hosts: all
+  become: true
+  tasks:
+    - name: Install and connect the Tailbee agent
+      ansible.builtin.shell: %s
+      args:
+        creates: /etc/systemd/system/tailbee-agent.service
+`, yamlQuote(fetch+" | sh")),
 	}
+}
+
+// yamlQuote double-quotes s for YAML.
+func yamlQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 func kubectlCommand(hub, token, fingerprint string) string {
@@ -193,7 +233,7 @@ func (s *Server) registerHosts(api huma.API) {
 				return nil, err
 			}
 			hub := s.hubURL(requestFrom(ctx))
-			return &struct{ Body JoinTokenCreated }{Body: JoinTokenCreated{Token: tok, Info: *info, Hub: hub, Commands: JoinCommandsFor(hub, tok, s.Image, s.TLSFingerprint)}}, nil
+			return &struct{ Body JoinTokenCreated }{Body: JoinTokenCreated{Token: tok, Info: *info, Hub: hub, Commands: JoinCommandsFor(hub, tok, s.Image, s.TLSFingerprint, s.TLSPin)}}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "deleteJoinToken", Method: http.MethodDelete, Path: "/api/v1/hosts/tokens/{id}", Tags: []string{"hosts"},

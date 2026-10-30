@@ -264,7 +264,7 @@ func refused(method, path string) string {
 		return "Accounts can't be added or changed in the public demo."
 	case method == http.MethodPost && path == "/api/v1/demo":
 		return "Demo mode stays on in the public demo."
-	case strings.HasPrefix(path, "/api/v1/agent/") || (method != http.MethodGet && strings.HasPrefix(path, "/api/v1/hosts")):
+	case strings.HasPrefix(path, "/api/v1/agent/") || strings.HasPrefix(path, "/join/") || (method != http.MethodGet && strings.HasPrefix(path, "/api/v1/hosts")):
 		return "Hosts can't join the public demo; install Tailbee to connect your own."
 	}
 	return ""

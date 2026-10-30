@@ -146,6 +146,9 @@ type Config struct {
 	Sandbox   Sandbox   `yaml:"sandbox"`
 	TLS       TLS       `yaml:"tls"`
 	Vercel    Vercel    `yaml:"vercel"`
+	// AgentUpdates offers agents installed as binaries the hub's own build, so they follow
+	// the hub's version.
+	AgentUpdates bool `yaml:"agent_updates"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -154,15 +157,16 @@ type Config struct {
 // Default returns the zero-config settings.
 func Default() Config {
 	return Config{
-		Addr:      ":7070",
-		DataDir:   "./data",
-		LogLevel:  "info",
-		LogFormat: "text",
-		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore"},
-		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
-		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
-		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
-		Sandbox:   Sandbox{User: "demo", Password: "tailbee-demo", Reset: Duration(24 * time.Hour)},
+		Addr:         ":7070",
+		DataDir:      "./data",
+		LogLevel:     "info",
+		LogFormat:    "text",
+		Docker:       Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore"},
+		AgentUpdates: true,
+		Demo:         Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
+		Retention:    Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
+		Auth:         Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
+		Sandbox:      Sandbox{User: "demo", Password: "tailbee-demo", Reset: Duration(24 * time.Hour)},
 	}
 }
 
@@ -269,6 +273,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
 	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
 	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
+	boolean("TAILBEE_AGENT_UPDATES", &cfg.AgentUpdates)
 	str("TAILBEE_VERCEL_TOKEN", &cfg.Vercel.Token)
 	str("TAILBEE_VERCEL_TEAM", &cfg.Vercel.Team)
 	list("TAILBEE_VERCEL_PROJECTS", &cfg.Vercel.Projects)

@@ -321,7 +321,9 @@ func InstallAgent(ctx context.Context, a Agent, r Runner) (Result, error) {
 			return res, fmt.Errorf("install the binary: %w", err)
 		}
 		res.Files = append(res.Files, a.Paths.Binary())
-		env := map[string]string{"TAILBEE_AGENT_STATE": "/var/lib/tailbee-agent/state.json"}
+		// A binary install follows the hub's version (fleet.Agent self-updates into the
+		// state directory, which the unit can write).
+		env := map[string]string{"TAILBEE_AGENT_STATE": "/var/lib/tailbee-agent/state.json", "TAILBEE_AGENT_AUTO_UPDATE": "true"}
 		for k, v := range a.Env {
 			env[k] = v
 		}

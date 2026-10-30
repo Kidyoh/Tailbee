@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -70,6 +71,9 @@ type Server struct {
 	HTTP http.Handler
 	// Fingerprint is the self-signed certificate's pin ("sha256:…"), for join commands.
 	Fingerprint string
+	// PublicKeyPin is the same certificate's public key pin in curl's --pinnedpubkey form
+	// ("sha256//…"), so a one-line install can fetch from the hub safely.
+	PublicKeyPin string
 	// Leaf returns the current certificate (for status and expiry checks); may be nil.
 	Leaf func() *x509.Certificate
 }
@@ -196,6 +200,7 @@ func setupSelfSigned(o Options, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	s.Fingerprint = Fingerprint(s.Leaf().Raw)
+	s.PublicKeyPin = PublicKeyPin(s.Leaf().RawSubjectPublicKeyInfo)
 	s.HTTP = nil // no plain-HTTP port for a LAN hub
 	log.Info("tls: self-signed certificate; agents pin it", "fingerprint", s.Fingerprint)
 	return s, nil
@@ -253,6 +258,13 @@ func generate(certPath, keyPath, extraName string) error {
 func Fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// PublicKeyPin is the SHA-256 of a certificate's SubjectPublicKeyInfo, as curl's
+// --pinnedpubkey takes it.
+func PublicKeyPin(spki []byte) string {
+	sum := sha256.Sum256(spki)
+	return "sha256//" + base64.StdEncoding.EncodeToString(sum[:])
 }
 
 // Redirect sends plain-HTTP requests to the same URL over HTTPS.

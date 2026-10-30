@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -380,9 +381,16 @@ func serve() error {
 		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb,
 		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image()}
 	if tlsSrv != nil {
-		deps.TLSFingerprint = tlsSrv.Fingerprint
+		deps.TLSFingerprint, deps.TLSPin = tlsSrv.Fingerprint, tlsSrv.PublicKeyPin
 	}
 	fleetHub.PublicURL, fleetHub.Image, fleetHub.Fingerprint = cfg.PublicURL, image(), deps.TLSFingerprint
+	if tlsSrv != nil {
+		fleetHub.Pin = tlsSrv.PublicKeyPin
+	}
+	// Agents install from, and update to, this hub's own build (plus any in agent-bin/).
+	self, _ := os.Executable()
+	fleetHub.Dist = &fleet.Dist{Self: self, Version: version, Dir: filepath.Join(cfg.DataDir, "agent-bin")}
+	fleetHub.Updates = cfg.AgentUpdates
 
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {

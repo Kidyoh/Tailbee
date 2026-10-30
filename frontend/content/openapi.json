@@ -1627,7 +1627,15 @@
       "JoinCommands": {
         "additionalProperties": false,
         "properties": {
+          "ansible": {
+            "description": "An Ansible playbook for an inventory of servers",
+            "type": "string"
+          },
           "binary": {
+            "type": "string"
+          },
+          "cloudInit": {
+            "description": "cloud-init user-data for new virtual machines",
             "type": "string"
           },
           "docker": {
@@ -1635,12 +1643,24 @@
           },
           "kubernetes": {
             "type": "string"
+          },
+          "oneLine": {
+            "description": "curl … | sudo sh: downloads the agent from the hub and installs it as a service",
+            "type": "string"
+          },
+          "ssh": {
+            "description": "Run on the hub: installs agents on servers over SSH",
+            "type": "string"
           }
         },
         "required": [
+          "oneLine",
           "docker",
           "binary",
-          "kubernetes"
+          "kubernetes",
+          "ssh",
+          "cloudInit",
+          "ansible"
         ],
         "type": "object"
       },
