@@ -48,8 +48,8 @@ export const DOCS: DocSection[] = [
     ],
   },
   {
-    title: "Fleet",
-    pages: [page("fleet", "Multiple hosts"), page("kubernetes", "Kubernetes")],
+    title: "Sources",
+    pages: [page("fleet", "Multiple hosts"), page("kubernetes", "Kubernetes"), page("vercel", "Vercel")],
   },
   {
     title: "Operating Tailbee",

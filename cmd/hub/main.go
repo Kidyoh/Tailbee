@@ -38,6 +38,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/storage"
 	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 	"github.com/kidyoh/tailbee/internal/templates"
+	"github.com/kidyoh/tailbee/internal/vercel"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -395,6 +396,12 @@ func serve() error {
 			watcherDone = make(chan struct{})
 			go func() { w.Run(ctx); close(watcherDone) }()
 		}
+	}
+
+	if cfg.Vercel.Token != "" {
+		vc := &vercel.Collector{Client: &vercel.Client{Token: cfg.Vercel.Token, Team: cfg.Vercel.Team, Base: cfg.Vercel.APIURL, HTTP: &http.Client{}},
+			Sink: &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine}, Projects: cfg.Vercel.Projects, Log: log}
+		go vc.Run(ctx)
 	}
 
 	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)

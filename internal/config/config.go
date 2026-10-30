@@ -98,6 +98,14 @@ type TLS struct {
 	CAFile     string `yaml:"acme_ca_file"`
 }
 
+// Vercel follows Vercel projects' runtime logs through Vercel's API (see internal/vercel).
+type Vercel struct {
+	Token    string   `yaml:"token"`    // an access token (vercel.com/account/tokens); empty: off
+	Team     string   `yaml:"team"`     // team ID or slug, for projects owned by a team
+	Projects []string `yaml:"projects"` // project names or IDs; empty: every project the token sees
+	APIURL   string   `yaml:"api_url"`  // default https://api.vercel.com (a proxy, or tests)
+}
+
 // Sandbox runs Tailbee as a public demo (see internal/sandbox).
 type Sandbox struct {
 	Enabled  bool     `yaml:"enabled"`
@@ -137,6 +145,7 @@ type Config struct {
 	Auth      Auth      `yaml:"auth"`
 	Sandbox   Sandbox   `yaml:"sandbox"`
 	TLS       TLS       `yaml:"tls"`
+	Vercel    Vercel    `yaml:"vercel"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -260,6 +269,10 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
 	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
 	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
+	str("TAILBEE_VERCEL_TOKEN", &cfg.Vercel.Token)
+	str("TAILBEE_VERCEL_TEAM", &cfg.Vercel.Team)
+	list("TAILBEE_VERCEL_PROJECTS", &cfg.Vercel.Projects)
+	str("TAILBEE_VERCEL_API_URL", &cfg.Vercel.APIURL)
 	str("TAILBEE_SANDBOX_USER", &cfg.Sandbox.User)
 	str("TAILBEE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
 	dur("TAILBEE_SANDBOX_RESET", &cfg.Sandbox.Reset)

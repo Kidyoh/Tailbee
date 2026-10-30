@@ -1,0 +1,51 @@
+export const metadata = { title: "Vercel", description: "Follow your Vercel projects' function, middleware and request logs next to your containers, on any Vercel plan.", alternates: { canonical: "/docs/vercel" } };
+
+# Vercel
+
+Give Tailbee a Vercel token and every project's production deployment shows up next to your containers: what its functions and middleware log, failed requests, and a deploy event each time a new version goes live. It works on the free Hobby plan.
+
+## Connect it
+
+<Steps>
+<Step title="Create a token">On Vercel, **Account Settings → Tokens → Create**. Give it a name like `tailbee`, pick the scope (your account, or the team that owns the projects) and an expiry.</Step>
+<Step title="Give it to Tailbee">
+
+Set the token on the hub and restart it:
+
+```sh
+# /etc/tailbee/tailbee.env, or -e for docker run
+TAILBEE_VERCEL_TOKEN=vcp_…
+# only for projects owned by a team:
+TAILBEE_VERCEL_TEAM=team_…
+# optional: just these projects (names or IDs); unset follows all of them
+TAILBEE_VERCEL_PROJECTS=shop,docs
+```
+
+</Step>
+<Step title="Check it">`tailbee doctor` signs in with the token and says how many projects it sees. Within half a minute each project appears in the sidebar under the host **vercel**.</Step>
+</Steps>
+
+<Callout type="warning" title="Treat the token like a password">
+  It can read your projects and their logs. Keep it in the env file (readable by root only after `tailbee setup`) or your secret store, not in a Compose file you commit.
+</Callout>
+
+## What you get
+
+- **One source per project**, named after it, under the host `vercel`. Search it like any container: `host:vercel`, `container:shop`.
+- **Every line your code logs**: `console.log`, `console.error` and friends, from serverless functions, edge functions and middleware. Vercel's level comes along, so `console.error` is an error even when the text doesn't say so. Multi-line messages such as stack traces stay together.
+- **Requests that logged nothing** appear as an access-log line, `POST /api/pay 502`. 5xx count as errors and 4xx as warnings, so the anomaly engine and alerts see failing routes.
+- **Deploys**: when a new production deployment goes live, a deploy event (with the commit and its message) marks the moment on the charts, and Tailbee follows the new deployment. The source's labels carry `vercel.url`, `git.commit`, `git.ref` and `git.message`.
+
+## How it works
+
+Tailbee pulls from Vercel's REST API with your token, so nothing on Vercel needs changing and the hub doesn't need to be reachable from the internet. Every 30 seconds it lists your projects and their newest ready production deployment, and it keeps each deployment's [runtime log stream](https://vercel.com/docs/rest-api/logs/get-logs-for-a-deployment) open, reconnecting when Vercel closes it. Rows it has already stored are skipped, so reconnects don't duplicate lines.
+
+<Callout type="note" title="Keep the hub running">
+  Tailbee reads the live stream, so lines logged while the hub is down can be missed (Vercel itself keeps runtime logs only an hour on Hobby, a day on Pro). Once Tailbee has them, it keeps them for your retention period.
+</Callout>
+
+Preview deployments are not followed, only production. Build logs aren't included.
+
+<Callout type="note" title="Tested how">
+  The Vercel source is tested against a fake Vercel API, including a live hub following a stream, a new deployment and a refused token. It hasn't run against Vercel's real API yet; if something looks off, `TAILBEE_LOG_LEVEL=debug` logs when and why each stream ends.
+</Callout>

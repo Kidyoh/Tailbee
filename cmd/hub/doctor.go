@@ -20,6 +20,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/setup"
 	"github.com/kidyoh/tailbee/internal/storage/sqlite"
+	"github.com/kidyoh/tailbee/internal/vercel"
 )
 
 // localHealthURL is where this machine's hub answers health checks.
@@ -216,6 +217,19 @@ func runDoctor() error {
 			} else {
 				u.ok("%s reachable", pub)
 			}
+		}
+	}
+
+	if cfg.Vercel.Token != "" {
+		vc := &vercel.Client{Token: cfg.Vercel.Token, Team: cfg.Vercel.Team, Base: cfg.Vercel.APIURL, HTTP: &http.Client{Timeout: 10 * time.Second}}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if u2, err := vc.Me(ctx); err != nil {
+			bad("Vercel token refused: %v (create one at vercel.com/account/tokens)", err)
+		} else if ps, err := vc.Projects(ctx); err != nil {
+			bad("Vercel: cannot list projects: %v (set TAILBEE_VERCEL_TEAM for a team's projects)", err)
+		} else {
+			u.ok("Vercel: signed in as %s, %d project(s) visible", u2.Username, len(ps))
 		}
 	}
 
