@@ -78,6 +78,8 @@ type Docker struct {
 	Host        string `yaml:"host"`
 	Backfill    int    `yaml:"backfill"`
 	IgnoreLabel string `yaml:"ignore_label"`
+	// Stats samples each running container's CPU, memory, network and disk use.
+	Stats bool `yaml:"stats"`
 }
 
 type Demo struct {
@@ -96,6 +98,14 @@ type TLS struct {
 	HTTPAddr   string `yaml:"http_addr"`   // plain-HTTP listener for ACME challenges and redirects (default :80)
 	Directory  string `yaml:"acme_directory"`
 	CAFile     string `yaml:"acme_ca_file"`
+}
+
+// Vercel follows Vercel projects' runtime logs through Vercel's API (see internal/vercel).
+type Vercel struct {
+	Token    string   `yaml:"token"`    // an access token (vercel.com/account/tokens); empty: off
+	Team     string   `yaml:"team"`     // team ID or slug, for projects owned by a team
+	Projects []string `yaml:"projects"` // project names or IDs; empty: every project the token sees
+	APIURL   string   `yaml:"api_url"`  // default https://api.vercel.com (a proxy, or tests)
 }
 
 // Sandbox runs Tailbee as a public demo (see internal/sandbox).
@@ -137,6 +147,10 @@ type Config struct {
 	Auth      Auth      `yaml:"auth"`
 	Sandbox   Sandbox   `yaml:"sandbox"`
 	TLS       TLS       `yaml:"tls"`
+	Vercel    Vercel    `yaml:"vercel"`
+	// AgentUpdates offers agents installed as binaries the hub's own build, so they follow
+	// the hub's version.
+	AgentUpdates bool `yaml:"agent_updates"`
 	// SecretKey encrypts alert channel credentials at rest; when empty a key file is
 	// generated in the data directory.
 	SecretKey string `yaml:"secret_key"`
@@ -145,15 +159,16 @@ type Config struct {
 // Default returns the zero-config settings.
 func Default() Config {
 	return Config{
-		Addr:      ":7070",
-		DataDir:   "./data",
-		LogLevel:  "info",
-		LogFormat: "text",
-		Docker:    Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore"},
-		Demo:      Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
-		Retention: Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
-		Auth:      Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
-		Sandbox:   Sandbox{User: "demo", Password: "tailbee-demo", Reset: Duration(24 * time.Hour)},
+		Addr:         ":7070",
+		DataDir:      "./data",
+		LogLevel:     "info",
+		LogFormat:    "text",
+		Docker:       Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore", Stats: true},
+		AgentUpdates: true,
+		Demo:         Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
+		Retention:    Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
+		Auth:         Auth{Mode: "local", SessionTTL: Duration(30 * 24 * time.Hour), AdminUser: "admin", TrustedProxies: []string{"127.0.0.1/32", "::1/128"}},
+		Sandbox:      Sandbox{User: "demo", Password: "tailbee-demo", Reset: Duration(24 * time.Hour)},
 	}
 }
 
@@ -211,6 +226,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	boolean("TAILBEE_DOCKER", &cfg.Docker.Enabled)
 	str("TAILBEE_DOCKER_HOST", &cfg.Docker.Host)
 	str("TAILBEE_DOCKER_IGNORE_LABEL", &cfg.Docker.IgnoreLabel)
+	boolean("TAILBEE_DOCKER_STATS", &cfg.Docker.Stats)
 	if v := getenv("TAILBEE_DOCKER_BACKFILL"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -260,6 +276,11 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
 	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
 	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
+	boolean("TAILBEE_AGENT_UPDATES", &cfg.AgentUpdates)
+	str("TAILBEE_VERCEL_TOKEN", &cfg.Vercel.Token)
+	str("TAILBEE_VERCEL_TEAM", &cfg.Vercel.Team)
+	list("TAILBEE_VERCEL_PROJECTS", &cfg.Vercel.Projects)
+	str("TAILBEE_VERCEL_API_URL", &cfg.Vercel.APIURL)
 	str("TAILBEE_SANDBOX_USER", &cfg.Sandbox.User)
 	str("TAILBEE_SANDBOX_PASSWORD", &cfg.Sandbox.Password)
 	dur("TAILBEE_SANDBOX_RESET", &cfg.Sandbox.Reset)

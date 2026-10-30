@@ -2,7 +2,7 @@ import { ArrowRight, ArrowUpRight, BellRing, Check, Clock, MessageSquare } from 
 import { Scene } from "./scene";
 
 const POINTS = [
-  { Icon: MessageSquare, text: "Slack, Discord, Telegram, email or a signed webhook." },
+  { Icon: MessageSquare, text: "Slack, Teams, Discord, Telegram, email or a signed webhook." },
   { Icon: Clock, text: "Cooldowns, quiet hours and grouping, so one problem is one message." },
   { Icon: BellRing, text: "Rehearsed against last week's logs before you save the rule." },
 ];

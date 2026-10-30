@@ -743,6 +743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live CPU, memory, network and disk use of every container, by host
+         * @description Samples every 5 seconds, with the last 5 minutes for sparklines. Kept in memory only.
+         */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream/live": {
         parameters: {
             query?: never;
@@ -1011,7 +1031,7 @@ export interface components {
             enabled: boolean;
             name: string;
             /** @enum {string} */
-            type: "slack" | "discord" | "telegram" | "email" | "webhook";
+            type: "slack" | "teams" | "discord" | "telegram" | "email" | "webhook";
         };
         ChannelSpec: {
             label: string;
@@ -1113,6 +1133,65 @@ export interface components {
             total: number;
             /** Format: int64 */
             unhealthy: number;
+        };
+        ContainerUsage: {
+            /**
+             * Format: int64
+             * @description Bytes read from disk since the container started
+             */
+            blkRead: number;
+            /** Format: double */
+            blkReadRate: number;
+            /**
+             * Format: int64
+             * @description Bytes written to disk since the container started
+             */
+            blkWrite: number;
+            /** Format: double */
+            blkWriteRate: number;
+            /**
+             * Format: double
+             * @description Percent of one CPU core (200 = two cores busy)
+             */
+            cpu: number;
+            cpuHistory: number[] | null;
+            /**
+             * Format: int64
+             * @description Bytes in use, without the page cache
+             */
+            mem: number;
+            memHistory: number[] | null;
+            /**
+             * Format: int64
+             * @description The container's memory limit, or the host's memory
+             */
+            memLimit: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes received since the container started
+             */
+            netRx: number;
+            /**
+             * Format: double
+             * @description Bytes per second
+             */
+            netRxRate: number;
+            /**
+             * Format: int64
+             * @description Bytes sent since the container started
+             */
+            netTx: number;
+            /** Format: double */
+            netTxRate: number;
+            /** Format: int64 */
+            pids: number;
+            project?: string;
+            service?: string;
+            /** Format: int64 */
+            sourceId: number;
+            /** Format: date-time */
+            ts: string;
         };
         ContainersEvent: {
             containers: components["schemas"]["Container"][] | null;
@@ -1318,6 +1397,28 @@ export interface components {
             tokenId: number;
             version: string;
         };
+        HostUsage: {
+            /** @description Busiest CPU first */
+            containers: components["schemas"]["ContainerUsage"][] | null;
+            /**
+             * Format: double
+             * @description Sum of the containers' CPU, in percent of one core
+             */
+            cpu: number;
+            /**
+             * Format: int64
+             * @description 0 when unknown
+             */
+            cpus: number;
+            /**
+             * Format: int64
+             * @description Host memory in bytes; 0 when unknown
+             */
+            mem: number;
+            /** Format: int64 */
+            memUsed: number;
+            name: string;
+        };
         HostsBody: {
             agents: components["schemas"]["Host"][] | null;
             /** @description The Docker daemon this server reads directly (absent when Docker discovery is off) */
@@ -1383,9 +1484,17 @@ export interface components {
             version: string;
         };
         JoinCommands: {
+            /** @description An Ansible playbook for an inventory of servers */
+            ansible: string;
             binary: string;
+            /** @description cloud-init user-data for new virtual machines */
+            cloudInit: string;
             docker: string;
             kubernetes: string;
+            /** @description curl … | sudo sh: downloads the agent from the hub and installs it as a service */
+            oneLine: string;
+            /** @description Run on the hub: installs agents on servers over SSH */
+            ssh: string;
         };
         JoinToken: {
             /** Format: date-time */
@@ -1695,6 +1804,11 @@ export interface components {
             password?: string;
             /** @enum {string} */
             role?: "admin" | "viewer";
+        };
+        UsageBody: {
+            /** @description False when no source reports usage (Docker stats off, or no Docker) */
+            enabled: boolean;
+            hosts: components["schemas"]["HostUsage"][] | null;
         };
         UserView: {
             /** Format: date-time */
@@ -3354,6 +3468,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageBody"];
+                };
             };
             /** @description Error */
             default: {

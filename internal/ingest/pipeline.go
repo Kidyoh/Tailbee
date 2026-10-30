@@ -17,6 +17,9 @@ type RawLine struct {
 	TS       time.Time
 	Stream   model.Stream
 	Line     string
+	// Level is the level the source reports, used when the line itself doesn't say
+	// (Vercel tells console.error from console.log; Docker can't).
+	Level model.Level
 }
 
 // Config tunes batching.
@@ -236,6 +239,9 @@ func (p *Pipeline) parse(l RawLine) model.Entry {
 		TS: l.TS, SourceID: l.SourceID, Stream: l.Stream, Level: parsed.Level,
 		Message: l.Line, Plain: parsed.Plain, Fields: parsed.Fields, RequestID: parsed.RequestID,
 		JSON: parsed.JSON,
+	}
+	if e.Level == model.LevelUnknown {
+		e.Level = l.Level
 	}
 	if e.Stream == 0 {
 		e.Stream = model.StreamStdout

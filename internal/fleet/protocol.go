@@ -8,7 +8,11 @@
 //	POST enroll     join token + host facts → agent ID and secret
 //	POST sources    register containers → hub source IDs and checkpoints
 //	POST push       a gzip'd batch of lines, events and container updates
-//	POST heartbeat  status every 15 s; the hub may ask the agent to re-register
+//	POST heartbeat  status every 15 s; the hub may ask the agent to re-register, or offer
+//	                its own build when the agent runs another (self-update)
+//	POST stats      resource usage every 5 s (docker stats) and the host's capacity
+//	GET  download   an agent binary (join token or agent secret)
+//	GET  install.sh the one-line installer (also at /join/{token})
 //
 // Every call but enroll carries "Authorization: Bearer tbee_agent_…".
 package fleet
@@ -106,6 +110,21 @@ type PushResponse struct {
 	Unknown  []int64 `json:"unknown,omitempty"`
 }
 
+// StatsInterval is how often agents sample and send resource usage.
+const StatsInterval = 5 * time.Second
+
+// SourceStats is one container's latest sample, by hub source ID.
+type SourceStats struct {
+	Source int64 `json:"s"`
+	model.Stats
+}
+
+// StatsRequest carries the latest samples and the host's capacity.
+type StatsRequest struct {
+	Capacity *model.Capacity `json:"capacity,omitempty"`
+	Samples  []SourceStats   `json:"samples"`
+}
+
 // Heartbeat reports the agent's state.
 type Heartbeat struct {
 	Version    string  `json:"version"`
@@ -115,11 +134,24 @@ type Heartbeat struct {
 	LagSeconds float64 `json:"lagSeconds" doc:"Age of the oldest unsent line"`
 	Runtime    string  `json:"runtime" doc:"e.g. Docker 28.1.1"`
 	Error      string  `json:"error,omitempty"`
+	// Platform (os/arch) and SHA256 of the running build; AutoUpdate when the agent may
+	// replace itself (binary installs; images update by pulling).
+	Platform   string `json:"platform,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
+	AutoUpdate bool   `json:"autoUpdate,omitempty"`
 }
 
-// HeartbeatResponse lets the hub ask for a full re-registration.
+// HeartbeatResponse lets the hub ask for a full re-registration, and offers an update
+// when the agent runs a different build than the hub's.
 type HeartbeatResponse struct {
-	Resync bool `json:"resync"`
+	Resync bool    `json:"resync"`
+	Update *Update `json:"update,omitempty"`
+}
+
+// Update is the hub's build for the agent's platform, fetched from GET download.
+type Update struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
 }
 
 // NewSecret returns a random credential with the given prefix, and its hash for storage.

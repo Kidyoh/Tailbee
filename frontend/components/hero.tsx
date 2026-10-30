@@ -1,5 +1,4 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { GITHUB_URL } from "@/lib/site";
 import { Nav } from "./nav";
 import { Scene } from "./scene";
 
@@ -27,8 +26,8 @@ export function Hero({ version }: { version: string | null }) {
             <a href="#install" className="inline-flex items-center gap-2 rounded-full bg-yellow px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(201_150_0/0.45)] transition-transform hover:-translate-y-0.5 hover:bg-yellow-2">
               Install in 30 seconds <ArrowRight className="size-4" />
             </a>
-            <a href={GITHUB_URL} className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(18_70_160/0.2)] transition-transform hover:-translate-y-0.5">
-              Star on GitHub <ArrowUpRight className="size-4" />
+            <a href="/demo" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-[15px] font-semibold text-ink shadow-[0_4px_0_rgb(18_70_160/0.2)] transition-transform hover:-translate-y-0.5">
+              Try the live demo <ArrowUpRight className="size-4" />
             </a>
           </div>
           <p className="animate-in mt-5 text-[13px] font-medium text-white/90 [animation-delay:240ms]">Docker &amp; Compose · Linux and macOS · No database to run.</p>
@@ -39,7 +38,7 @@ export function Hero({ version }: { version: string | null }) {
 }
 
 const RUNS = ["Docker", "Compose", "Linux", "macOS"];
-const ALERTS = ["Slack", "Discord", "Telegram", "Email", "Webhooks"];
+const ALERTS = ["Slack", "Teams", "Discord", "Telegram", "Email", "Webhooks"];
 
 export function Strip() {
   return (

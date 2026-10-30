@@ -2,6 +2,8 @@
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://tailbee.uk").replace(/\/$/, "");
 export const RELEASES_URL = (process.env.NEXT_PUBLIC_RELEASES_URL ?? "https://releases.tailbee.uk").replace(/\/$/, "");
 export const GITHUB_URL = "https://github.com/kidyoh/tailbee";
+/** The live demo; /demo redirects to it (see next.config.ts). Set DEMO_URL on Vercel to move it. */
+export const DEMO_URL = (process.env.DEMO_URL ?? "https://tailbee-demo.onrender.com").replace(/\/$/, "");
 export const IMAGE = "ghcr.io/kidyoh/tailbee:latest";
 
 export const DOCKER_RUN = `docker run -d --name tailbee -p 7070:7070 \\

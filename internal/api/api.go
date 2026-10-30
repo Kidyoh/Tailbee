@@ -19,6 +19,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/ingest"
 	"github.com/kidyoh/tailbee/internal/registry"
 	"github.com/kidyoh/tailbee/internal/sandbox"
+	"github.com/kidyoh/tailbee/internal/stats"
 	"github.com/kidyoh/tailbee/internal/storage"
 	"github.com/kidyoh/tailbee/internal/templates"
 )
@@ -50,6 +51,8 @@ type Deps struct {
 	PublicURL      string             // configured public address (for join commands)
 	Image          string             // container image for join commands
 	TLSFingerprint string             // self-signed hub certificate pin, added to join commands
+	TLSPin         string             // the same certificate's public-key pin, for curl
+	Usage          *stats.Store       // live resource usage; nil hides it
 	Log            *slog.Logger
 	Now            func() time.Time
 }
@@ -116,4 +119,5 @@ func (s *Server) register(api huma.API) {
 	s.registerAlerts(api)
 	s.registerAuth(api)
 	s.registerHosts(api)
+	s.registerUsage(api)
 }

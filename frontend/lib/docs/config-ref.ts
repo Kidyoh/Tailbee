@@ -3,7 +3,7 @@ export interface Setting {
   env: string;
   yaml?: string;
   default: string;
-  group: "Server" | "HTTPS" | "Docker" | "Storage" | "Demo" | "Authentication" | "Secrets" | "Diagnostics";
+  group: "Server" | "HTTPS" | "Docker" | "Vercel" | "Storage" | "Demo" | "Authentication" | "Secrets" | "Diagnostics";
   description: string;
   type: "string" | "bool" | "duration" | "size" | "int" | "list";
 }
@@ -12,6 +12,7 @@ export const SETTINGS: Setting[] = [
   { env: "TAILBEE_CONFIG", default: "./config.yaml", group: "Server", type: "string", description: "Path to a YAML config file. Environment variables override values from the file; a missing file is fine unless this is set explicitly." },
   { env: "TAILBEE_ADDR", yaml: "addr", default: ":7070", group: "Server", type: "string", description: "Address and port to listen on." },
   { env: "TAILBEE_PUBLIC_URL", yaml: "public_url", default: "the listen address", group: "Server", type: "string", description: "Public base URL, used for links in alert notifications. Set it when Tailbee sits behind a reverse proxy." },
+  { env: "TAILBEE_AGENT_UPDATES", yaml: "agent_updates", default: "true", group: "Server", type: "bool", description: "Offer agents installed as binaries this hub's build, so they update themselves when the hub is upgraded." },
   { env: "TAILBEE_DOMAIN", yaml: "tls.domain", default: "unset", group: "HTTPS", type: "string", description: "Public name: Tailbee gets and renews a Let's Encrypt certificate itself, listens on 443 (and 80 for challenges and redirects), and links use https://<domain>." },
   { env: "TAILBEE_ACME_EMAIL", yaml: "tls.email", default: "unset", group: "HTTPS", type: "string", description: "Contact address for the certificate authority (expiry notices)." },
   { env: "TAILBEE_TLS_CERT", yaml: "tls.cert_file", default: "unset", group: "HTTPS", type: "string", description: "Bring your own certificate (PEM); reloaded when the file changes, e.g. after certbot renews it." },
@@ -27,6 +28,11 @@ export const SETTINGS: Setting[] = [
   { env: "TAILBEE_DOCKER_HOST", yaml: "docker.host", default: "DOCKER_HOST, or the local socket", group: "Docker", type: "string", description: "Docker daemon endpoint, e.g. unix:///var/run/docker.sock or tcp://socket-proxy:2375." },
   { env: "TAILBEE_DOCKER_BACKFILL", yaml: "docker.backfill", default: "500", group: "Docker", type: "int", description: "Lines read from a container's existing log the first time Tailbee sees it. After that it resumes from its checkpoint." },
   { env: "TAILBEE_DOCKER_IGNORE_LABEL", yaml: "docker.ignore_label", default: "tailbee.ignore", group: "Docker", type: "string", description: "Containers carrying this label are not tailed, unless its value is \"false\". Tailbee always skips its own container." },
+  { env: "TAILBEE_DOCKER_STATS", yaml: "docker.stats", default: "true", group: "Docker", type: "bool", description: "Sample each running container's CPU, memory, network and disk every 5 seconds for the Resources panel. Kept in memory only." },
+  { env: "TAILBEE_VERCEL_TOKEN", yaml: "vercel.token", default: "unset", group: "Vercel", type: "string", description: "A Vercel access token (vercel.com/account/tokens). Set it and Tailbee follows the runtime logs of your projects' production deployments." },
+  { env: "TAILBEE_VERCEL_TEAM", yaml: "vercel.team", default: "unset", group: "Vercel", type: "string", description: "Team ID (team_…) or slug, for projects owned by a team rather than your personal account." },
+  { env: "TAILBEE_VERCEL_PROJECTS", yaml: "vercel.projects", default: "all", group: "Vercel", type: "list", description: "Comma-separated project names or IDs to follow; unset follows every project the token can see." },
+  { env: "TAILBEE_VERCEL_API_URL", yaml: "vercel.api_url", default: "https://api.vercel.com", group: "Vercel", type: "string", description: "Vercel's API address; change it only to go through a proxy." },
   { env: "TAILBEE_DATA_DIR", yaml: "data_dir", default: "./data (/data in the image)", group: "Storage", type: "string", description: "Where logs, the metadata database and secret.key are stored." },
   { env: "TAILBEE_RETENTION", yaml: "retention.max_age", default: "7d", group: "Storage", type: "duration", description: "Maximum age of stored lines. Whole days are dropped once they are older." },
   { env: "TAILBEE_RETENTION_SIZE", yaml: "retention.max_size", default: "5GB", group: "Storage", type: "size", description: "Maximum disk usage. When it is exceeded, the oldest days are dropped first." },

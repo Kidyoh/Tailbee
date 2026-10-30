@@ -448,6 +448,7 @@
           "type": {
             "enum": [
               "slack",
+              "teams",
               "discord",
               "telegram",
               "email",
@@ -768,6 +769,132 @@
           "healthy",
           "unhealthy",
           "stopped"
+        ],
+        "type": "object"
+      },
+      "ContainerUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "blkRead": {
+            "description": "Bytes read from disk since the container started",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blkReadRate": {
+            "format": "double",
+            "type": "number"
+          },
+          "blkWrite": {
+            "description": "Bytes written to disk since the container started",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blkWriteRate": {
+            "format": "double",
+            "type": "number"
+          },
+          "cpu": {
+            "description": "Percent of one CPU core (200 = two cores busy)",
+            "format": "double",
+            "type": "number"
+          },
+          "cpuHistory": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mem": {
+            "description": "Bytes in use, without the page cache",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memHistory": {
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "memLimit": {
+            "description": "The container's memory limit, or the host's memory",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "netRx": {
+            "description": "Bytes received since the container started",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "netRxRate": {
+            "description": "Bytes per second",
+            "format": "double",
+            "type": "number"
+          },
+          "netTx": {
+            "description": "Bytes sent since the container started",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "netTxRate": {
+            "format": "double",
+            "type": "number"
+          },
+          "pids": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "sourceId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "name",
+          "netRxRate",
+          "netTxRate",
+          "blkReadRate",
+          "blkWriteRate",
+          "cpuHistory",
+          "memHistory",
+          "ts",
+          "cpu",
+          "mem",
+          "memLimit",
+          "netRx",
+          "netTx",
+          "blkRead",
+          "blkWrite",
+          "pids"
         ],
         "type": "object"
       },
@@ -1408,6 +1535,54 @@
         ],
         "type": "object"
       },
+      "HostUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "description": "Busiest CPU first",
+            "items": {
+              "$ref": "#/components/schemas/ContainerUsage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cpu": {
+            "description": "Sum of the containers' CPU, in percent of one core",
+            "format": "double",
+            "type": "number"
+          },
+          "cpus": {
+            "description": "0 when unknown",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mem": {
+            "description": "Host memory in bytes; 0 when unknown",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memUsed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cpus",
+          "mem",
+          "cpu",
+          "memUsed",
+          "containers"
+        ],
+        "type": "object"
+      },
       "HostsBody": {
         "additionalProperties": false,
         "properties": {
@@ -1626,7 +1801,15 @@
       "JoinCommands": {
         "additionalProperties": false,
         "properties": {
+          "ansible": {
+            "description": "An Ansible playbook for an inventory of servers",
+            "type": "string"
+          },
           "binary": {
+            "type": "string"
+          },
+          "cloudInit": {
+            "description": "cloud-init user-data for new virtual machines",
             "type": "string"
           },
           "docker": {
@@ -1634,12 +1817,24 @@
           },
           "kubernetes": {
             "type": "string"
+          },
+          "oneLine": {
+            "description": "curl … | sudo sh: downloads the agent from the hub and installs it as a service",
+            "type": "string"
+          },
+          "ssh": {
+            "description": "Run on the hub: installs agents on servers over SSH",
+            "type": "string"
           }
         },
         "required": [
+          "oneLine",
           "docker",
           "binary",
-          "kubernetes"
+          "kubernetes",
+          "ssh",
+          "cloudInit",
+          "ansible"
         ],
         "type": "object"
       },
@@ -2603,6 +2798,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UsageBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "False when no source reports usage (Docker stats off, or no Docker)",
+            "type": "boolean"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/HostUsage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "hosts"
+        ],
         "type": "object"
       },
       "UserView": {
@@ -5060,6 +5278,38 @@
         "summary": "Delete a saved search",
         "tags": [
           "searches"
+        ]
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "description": "Samples every 5 seconds, with the last 5 minutes for sparklines. Kept in memory only.",
+        "operationId": "getUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Live CPU, memory, network and disk use of every container, by host",
+        "tags": [
+          "containers"
         ]
       }
     },

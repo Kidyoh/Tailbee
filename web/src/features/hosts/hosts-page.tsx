@@ -200,10 +200,24 @@ function TokensPanel() {
 }
 
 const METHODS = [
+  { value: "oneLine", label: "Linux server" },
   { value: "docker", label: "Docker" },
-  { value: "binary", label: "Linux / macOS" },
   { value: "kubernetes", label: "Kubernetes" },
+  { value: "ssh", label: "SSH" },
+  { value: "cloudInit", label: "cloud-init" },
+  { value: "ansible", label: "Ansible" },
 ] as const;
+
+// What each method does, shown under the command.
+const METHOD_NOTE: Record<Method, string> = {
+  oneLine: "Run it as root on the server. It downloads the agent from this hub, checks it, installs it as a systemd service and connects it; the agent then follows this hub's version.",
+  docker: "Runs the agent as a container with read-only access to the Docker socket.",
+  kubernetes: "The manifest runs the agent on every node as a DaemonSet with read-only access to pod logs.",
+  ssh: "On the hub, tailbee hosts add installs agents on several servers at once over SSH (it makes its own token). The loop does the same from any machine with SSH access, using this token.",
+  cloudInit: "Paste it into the user-data of new virtual machines: they join on first boot.",
+  ansible: "Save it as a playbook and run it against your inventory.",
+};
+const MULTI: Method[] = ["ssh", "cloudInit", "ansible"];
 type Method = (typeof METHODS)[number]["value"];
 
 function AddHostDialog({ onClose, known }: { onClose: () => void; known: number[] }) {
@@ -211,7 +225,7 @@ function AddHostDialog({ onClose, known }: { onClose: () => void; known: number[
   const [name, setName] = useState("");
   const [many, setMany] = useState("one");
   const [expiry, setExpiry] = useState("24h");
-  const [method, setMethod] = useState<Method>("docker");
+  const [method, setMethod] = useState<Method>("oneLine");
   const [created, setCreated] = useState<JoinTokenCreated | null>(null);
   const hosts = useHosts(!!created);
   const joined = useMemo(() => (hosts.data?.agents ?? []).filter((a) => !known.includes(a.id) && a.status === "online"), [hosts.data, known]);
@@ -276,7 +290,9 @@ function AddHostDialog({ onClose, known }: { onClose: () => void; known: number[
             </form>
           ) : (
             <>
-              <Segmented label="Install method" value={method} onChange={(v) => setMethod(v as Method)} options={[...METHODS]} />
+              <div className="-mx-1 overflow-x-auto px-1">
+                <Segmented label="Install method" value={method} onChange={(v) => setMethod(v as Method)} options={[...METHODS]} />
+              </div>
               <div className="relative">
                 <pre className="overflow-x-auto rounded-lg border border-border bg-surface-1 p-3 pr-24 font-mono text-[11.5px] leading-5 text-fg" data-testid="join-command">
                   {cmd}
@@ -289,8 +305,13 @@ function AddHostDialog({ onClose, known }: { onClose: () => void; known: number[
                 <ShieldCheck className="mt-px size-3.5 shrink-0 text-success" />
                 The token is shown only now. {created.info.usesLeft < 0 ? "Any number of hosts can join with it" : "One host can join with it"}
                 {new Date(created.info.expiresAt).getTime() > 0 ? `, until ${new Date(created.info.expiresAt).toLocaleString()}` : ""}.
-                {method === "kubernetes" && " The manifest runs the agent on every node as a DaemonSet with read-only access to pod logs."}
               </p>
+              <p className="-mt-2 text-xs text-fg-muted">{METHOD_NOTE[method]}</p>
+              {MULTI.includes(method) && created.info.usesLeft >= 0 && (
+                <p className="rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
+                  This token lets one host join. For several servers, create a token for <b>Many</b>.
+                </p>
+              )}
               {created.hub.startsWith("http://") && (
                 <p className="rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
                   This hub is reached over plain HTTP, so the command allows an unencrypted connection. Run <code className="font-mono">tailbee setup</code> on the hub to get HTTPS.

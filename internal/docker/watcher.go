@@ -32,6 +32,9 @@ type Options struct {
 	// SelfID, when set, is the ID prefix of the container Tailbee itself runs in; its logs are
 	// skipped to avoid a feedback loop. Docker sets the hostname to the short container ID.
 	SelfID string
+	// StatsEvery is how often each running container's resource usage is sampled; zero
+	// turns sampling off. (A sink that implements StatsSink receives the samples.)
+	StatsEvery time.Duration
 }
 
 // Sink is where a watcher sends what it finds: the hub's own pipeline (LocalSink), or an
@@ -48,6 +51,19 @@ type Sink interface {
 	RecordEvent(ctx context.Context, ev storage.Event)
 }
 
+// StatsSink is implemented by sinks that want resource samples (docker stats) and the
+// host's capacity.
+type StatsSink interface {
+	Stats(sourceID int64, s model.Stats)
+	Capacity(c model.Capacity)
+}
+
+// StatsRecorder keeps samples (the hub's stats.Store).
+type StatsRecorder interface {
+	Add(sourceID int64, s model.Stats)
+	SetCapacity(c model.Capacity)
+}
+
 // EventRecorder receives container lifecycle events.
 type EventRecorder interface {
 	RecordEvent(ctx context.Context, ev storage.Event)
@@ -59,6 +75,19 @@ type LocalSink struct {
 	Store    storage.Store
 	Pipe     *ingest.Pipeline
 	Events   EventRecorder // may be nil
+	Usage    StatsRecorder // may be nil
+}
+
+func (s *LocalSink) Stats(sourceID int64, st model.Stats) {
+	if s.Usage != nil {
+		s.Usage.Add(sourceID, st)
+	}
+}
+
+func (s *LocalSink) Capacity(c model.Capacity) {
+	if s.Usage != nil {
+		s.Usage.SetCapacity(c)
+	}
 }
 
 func (s *LocalSink) Register(ctx context.Context, c model.Container) (int64, error) {
@@ -139,6 +168,9 @@ func (w *Watcher) Ping(ctx context.Context) (string, error) {
 	w.mu.Lock()
 	w.engineID = info.Info.ID
 	w.mu.Unlock()
+	if ss, ok := w.sink.(StatsSink); ok && w.opts.StatsEvery > 0 {
+		ss.Capacity(model.Capacity{Host: info.Info.Name, CPUs: info.Info.NCPU, Mem: uint64(info.Info.MemTotal)})
+	}
 	return info.Info.Name, nil
 }
 
@@ -398,6 +430,9 @@ func (w *Watcher) startReader(ctx context.Context, c model.Container) {
 			w.mu.Unlock()
 			cancel()
 		}()
+		if ss, ok := w.sink.(StatsSink); ok && w.opts.StatsEvery > 0 {
+			go w.sample(rctx, c, ss)
+		}
 		w.follow(rctx, c)
 	}()
 }

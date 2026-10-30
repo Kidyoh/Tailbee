@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,14 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kidyoh/tailbee/internal/api"
-	"github.com/kidyoh/tailbee/internal/certs"
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/docker"
 	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/kube"
-	"github.com/kidyoh/tailbee/internal/storage/query"
-	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 )
 
 // image is the container image join commands use: this version's tag for releases.
@@ -82,6 +77,7 @@ func runAgent(args []string) error {
 	logRoot := fs.String("log-root", envOr("TAILBEE_LOG_ROOT", "/var/log/pods"), "Kubernetes: where the kubelet writes pod logs")
 	node := fs.String("node", envOr("NODE_NAME", ""), "Kubernetes: this node's name (NODE_NAME, from the downward API)")
 	cluster := fs.String("cluster", envOr("TAILBEE_CLUSTER", "kubernetes"), "Kubernetes: cluster name, shown with the nodes (TAILBEE_CLUSTER)")
+	autoUpdate := fs.Bool("auto-update", envOr("TAILBEE_AGENT_AUTO_UPDATE", "") == "true", "follow the hub's version: download its build and restart into it (TAILBEE_AGENT_AUTO_UPDATE; set by binary installs)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -91,6 +87,14 @@ func runAgent(args []string) error {
 	}
 	if *state == "" {
 		*state = defaultAgentState()
+	}
+	updateDir := ""
+	if *autoUpdate && !*k8s && *state != "" {
+		updateDir = filepath.Join(filepath.Dir(*state), "bin")
+		// An earlier self-update left a newer build: run that one instead.
+		if target, err := fleet.HandoffTarget(updateDir); err == nil {
+			return syscall.Exec(target, append([]string{target}, os.Args[1:]...), os.Environ())
+		}
 	}
 	cfg := config.Default()
 	cfg.LogLevel, cfg.LogFormat = envOr("TAILBEE_LOG_LEVEL", "info"), envOr("TAILBEE_LOG_FORMAT", "text")
@@ -105,7 +109,7 @@ func runAgent(args []string) error {
 		kind = fleet.KindKubernetes
 	}
 	ag, err := fleet.NewAgent(fleet.AgentConfig{Hub: *hub, Token: *token, StateFile: *state, Insecure: *insecure, Fingerprint: *fingerprint,
-		Version: version, Kind: kind}, log)
+		Version: version, Kind: kind, UpdateDir: updateDir}, log)
 	if err != nil {
 		return err
 	}
@@ -113,7 +117,11 @@ func runAgent(args []string) error {
 		return runKubernetesAgent(ag, log, *name, *node, *cluster, *logRoot)
 	}
 	self, _ := os.Hostname()
-	w, err := docker.New(docker.Options{Host: *dockerHost, Backfill: *backfill, IgnoreLabel: "tailbee.ignore", SelfID: self}, ag, log)
+	statsEvery := fleet.StatsInterval
+	if envOr("TAILBEE_DOCKER_STATS", "true") == "false" {
+		statsEvery = 0
+	}
+	w, err := docker.New(docker.Options{Host: *dockerHost, Backfill: *backfill, IgnoreLabel: "tailbee.ignore", SelfID: self, StatsEvery: statsEvery}, ag, log)
 	if err != nil {
 		return err
 	}
@@ -137,7 +145,7 @@ func runAgent(args []string) error {
 	if *name != "" {
 		host = *name
 	}
-	if err := ag.Enroll(ctx, host, "docker:"+engine); err != nil {
+	if err := ag.Enroll(ctx, host, dockerMachineID(engine)); err != nil {
 		return err
 	}
 	ag.Readers = func() int { return w.Status().Readers }
@@ -151,6 +159,10 @@ func runAgent(args []string) error {
 	<-watchDone
 	if errors.Is(err, fleet.ErrRevoked) {
 		return fmt.Errorf("%w; remove the host on the hub and join again to reconnect it", err)
+	}
+	var up *fleet.UpdatedError
+	if errors.As(err, &up) {
+		return syscall.Exec(up.Path, append([]string{up.Path}, os.Args[1:]...), os.Environ())
 	}
 	return err
 }
@@ -193,71 +205,18 @@ func runKubernetesAgent(ag *fleet.Agent, log *slog.Logger, name, node, cluster, 
 	return err
 }
 
-const hostsUsage = `usage: tailbee hosts token [--name NAME] [--uses N] [--expires 24h] [--hub URL]
-
-Creates a join token on this hub (run it where the hub's data directory is, e.g.
-docker exec tailbee /tailbee hosts token) and prints the commands that add a host.
-`
-
-// runHosts manages hosts from the command line, for servers without a browser at hand.
-func runHosts(args []string) error {
-	if len(args) == 0 || args[0] != "token" {
-		fmt.Fprint(os.Stderr, hostsUsage)
-		return errors.New("unknown hosts command")
-	}
-	fs := flag.NewFlagSet("hosts token", flag.ContinueOnError)
-	fs.Usage = func() { fmt.Fprint(os.Stderr, hostsUsage); fs.PrintDefaults() }
-	name := fs.String("name", "", "a label for the token, e.g. the host it is for")
-	uses := fs.Int("uses", 1, "how many hosts may join with it (0 = unlimited, for a Kubernetes DaemonSet)")
-	expires := fs.String("expires", "24h", "expiry, e.g. 24h or 7d (0 = never)")
-	hubURL := fs.String("hub", "", "the address agents will dial (default: TAILBEE_PUBLIC_URL)")
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
-	}
-	cfg, err := config.Load(os.Getenv)
-	if err != nil {
-		return err
-	}
-	var ttl time.Duration
-	if *expires != "0" && *expires != "" {
-		if ttl, err = query.ParseDuration(*expires); err != nil {
-			return fmt.Errorf("--expires: %w", err)
-		}
-	}
-	store, err := sqlite.Open(cfg.DataDir, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	h := fleet.NewHub(store, nil, nil, nil, nil)
-	tok, info, err := h.CreateJoinToken(context.Background(), *name, *uses, ttl)
-	if err != nil {
-		return err
-	}
-	hub := *hubURL
-	if hub == "" {
-		hub = cfg.PublicURL
-	}
-	if hub == "" {
-		hub = "https://YOUR-HUB-ADDRESS"
-	}
-	fp := ""
-	if cfg.TLS.SelfSigned {
-		if b, err := os.ReadFile(func() string { c, _ := certs.SelfSignedPaths(cfg.DataDir); return c }()); err == nil {
-			if blk, _ := pem.Decode(b); blk != nil {
-				fp = certs.Fingerprint(blk.Bytes)
+// dockerMachineID identifies a Docker host: the daemon's engine ID, plus the system's
+// machine ID when the agent runs directly on it. Servers cloned from one image after Docker
+// first started share the engine ID; their machine IDs differ (cloud images regenerate it on
+// first boot), so they stay separate hosts.
+func dockerMachineID(engine string) string {
+	id := "docker:" + engine
+	for _, f := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
+		if b, err := os.ReadFile(f); err == nil {
+			if m := strings.TrimSpace(string(b)); len(m) >= 16 && m != "uninitialized" {
+				return id + "/" + m
 			}
 		}
 	}
-	cmds := api.JoinCommandsFor(strings.TrimRight(hub, "/"), tok, image(), fp)
-	usesText := fmt.Sprintf("%d host(s)", info.UsesLeft)
-	if info.UsesLeft < 0 {
-		usesText = "any number of hosts"
-	}
-	expiry := "never expires"
-	if !info.ExpiresAt.IsZero() {
-		expiry = "expires " + info.ExpiresAt.Local().Format("2006-01-02 15:04")
-	}
-	fmt.Printf("Join token (shown once, for %s, %s):\n\n  %s\n\nAdd a host with Docker:\n\n%s\n\nOr with the binary:\n\n%s\n", usesText, expiry, tok, cmds.Docker, cmds.Binary)
-	return nil
+	return id
 }

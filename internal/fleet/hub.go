@@ -74,11 +74,25 @@ type Hub struct {
 	PublicURL   string
 	Image       string
 	Fingerprint string
+	// Pin is the same certificate's public-key pin for curl (the one-line install).
+	Pin string
+	// Dist serves agent binaries (install and updates); Updates offers agents that run a
+	// different build the hub's own.
+	Dist    *Dist
+	Updates bool
+	// Usage receives agents' resource samples (the hub's stats.Store); nil drops them.
+	Usage UsageRecorder
 
 	mu      sync.Mutex
 	agents  map[int64]*live
 	secrets map[string]int64 // hash → agent ID (cache)
 	owners  map[int64]int64  // source ID → agent ID
+}
+
+// UsageRecorder keeps resource samples.
+type UsageRecorder interface {
+	Add(sourceID int64, s model.Stats)
+	SetCapacity(c model.Capacity)
 }
 
 // NewHub returns a hub; mount Handler under /api/v1/agent/.
@@ -218,7 +232,10 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("POST "+basePath+"sources", h.authed(h.sources))
 	mux.HandleFunc("POST "+basePath+"push", h.authed(h.push))
 	mux.HandleFunc("POST "+basePath+"heartbeat", h.authed(h.heartbeatHandler))
+	mux.HandleFunc("POST "+basePath+"stats", h.authed(h.statsHandler))
 	mux.HandleFunc("GET "+basePath+"kubernetes.yaml", h.kubernetesManifest)
+	mux.HandleFunc("GET "+basePath+"install.sh", h.Join)
+	mux.HandleFunc("GET "+basePath+"download", h.download)
 	return mux
 }
 
@@ -271,27 +288,11 @@ func clientIP(r *http.Request) string {
 // token must exist and not be used up or expired (it is not consumed here).
 func (h *Hub) kubernetesManifest(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("token")
-	hash := HashSecret(tok)
-	valid := false
-	if list, err := h.store.JoinTokens(r.Context()); err == nil {
-		for _, t := range list {
-			if string(t.Hash) == string(hash) && t.UsesLeft != 0 && (t.ExpiresAt.IsZero() || t.ExpiresAt.After(h.now())) {
-				valid = true
-			}
-		}
-	}
-	if !valid {
+	if !h.joinTokenValid(r.Context(), tok) {
 		fail(w, http.StatusNotFound, "unknown, used-up or expired join token: create one under Hosts → Add a host (choose \"many\" for a cluster)")
 		return
 	}
-	hub := strings.TrimRight(h.PublicURL, "/")
-	if hub == "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		hub = scheme + "://" + r.Host
-	}
+	hub := h.hubURL(r)
 	w.Header().Set("Content-Type", "application/yaml")
 	_, _ = io.WriteString(w, kube.AgentManifest(kube.ManifestOptions{Hub: hub, Token: tok, Fingerprint: h.Fingerprint,
 		Insecure: strings.HasPrefix(hub, "http://"), Image: h.Image, Cluster: r.URL.Query().Get("cluster")}))
@@ -527,5 +528,41 @@ func (h *Hub) heartbeatHandler(w http.ResponseWriter, r *http.Request, l *live) 
 	resync := l.resync
 	h.mu.Unlock()
 	_ = h.store.TouchAgent(r.Context(), l.agent.ID, h.now(), clientIP(r), hb.Version)
-	reply(w, HeartbeatResponse{Resync: resync})
+	resp := HeartbeatResponse{Resync: resync}
+	if h.Updates && hb.AutoUpdate && hb.SHA256 != "" {
+		goos, arch, _ := strings.Cut(hb.Platform, "/")
+		if b, ok := h.Dist.Find(goos, arch); ok && b.SHA256 != hb.SHA256 {
+			resp.Update = &Update{Version: h.Dist.version(), SHA256: b.SHA256}
+		}
+	}
+	reply(w, resp)
+}
+
+func (h *Hub) statsHandler(w http.ResponseWriter, r *http.Request, l *live) {
+	var req StatsRequest
+	if err := decode(r, &req); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if h.Usage == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if req.Capacity != nil {
+		c := *req.Capacity
+		c.Host = l.agent.Name // containers carry the agent's name as their host
+		h.Usage.SetCapacity(c)
+	}
+	h.mu.Lock()
+	owned := make([]bool, len(req.Samples))
+	for i, s := range req.Samples {
+		owned[i] = h.owners[s.Source] == l.agent.ID
+	}
+	h.mu.Unlock()
+	for i, s := range req.Samples {
+		if owned[i] {
+			h.Usage.Add(s.Source, s.Stats)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

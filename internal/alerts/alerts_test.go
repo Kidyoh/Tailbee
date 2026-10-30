@@ -64,6 +64,32 @@ func TestHTTPChannels(t *testing.T) {
 				t.Errorf("slack body %s", body)
 			}
 		}},
+		{"teams", func(u string) map[string]string { return map[string]string{"webhook_url": u} }, func(t *testing.T, r *http.Request, body string) {
+			var v struct {
+				Type        string
+				Attachments []struct {
+					ContentType string
+					Content     struct {
+						Type, Version string
+						Body          []map[string]any
+						Actions       []map[string]any
+					}
+				}
+			}
+			if err := json.Unmarshal([]byte(body), &v); err != nil || v.Type != "message" || len(v.Attachments) != 1 {
+				t.Fatalf("teams body %s", body)
+			}
+			a := v.Attachments[0]
+			if a.ContentType != "application/vnd.microsoft.card.adaptive" || a.Content.Type != "AdaptiveCard" || a.Content.Version != "1.4" {
+				t.Errorf("teams card %+v", a)
+			}
+			if b := a.Content.Body; len(b) != 3 || b[0]["text"] != "🔴 API 5xx" || b[0]["color"] != "Attention" || b[1]["text"] != "12 errors <b>" || b[2]["type"] != "FactSet" {
+				t.Errorf("teams card body %v", a.Content.Body)
+			}
+			if len(a.Content.Actions) != 1 || a.Content.Actions[0]["url"] != "http://k/x" || a.Content.Actions[0]["type"] != "Action.OpenUrl" {
+				t.Errorf("teams actions %v", a.Content.Actions)
+			}
+		}},
 		{"discord", func(u string) map[string]string { return map[string]string{"webhook_url": u} }, func(t *testing.T, r *http.Request, body string) {
 			var v struct{ Embeds []map[string]any }
 			_ = json.Unmarshal([]byte(body), &v)

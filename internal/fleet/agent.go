@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kidyoh/tailbee/internal/ingest"
@@ -38,6 +39,9 @@ type AgentConfig struct {
 	Fingerprint string // "sha256:<hex>" pins the hub's certificate (self-signed or private CA)
 	Version     string
 	Kind        string // docker or kubernetes
+	// UpdateDir enables self-updates: when the hub runs another build, the agent downloads
+	// it here and Run returns *UpdatedError. Empty for images (they update by pulling).
+	UpdateDir string
 
 	HTTP       *http.Client  // optional, for tests
 	QueueSize  int           // lines buffered before log readers pause (default 20,000)
@@ -90,6 +94,14 @@ type Agent struct {
 	oldest      time.Time
 
 	lines chan pendingLine
+
+	usage     map[int64]model.Stats // local source ID → latest sample, not sent yet
+	capacity  *model.Capacity
+	statsGone bool // the hub doesn't take stats (older version)
+
+	selfSum     string // SHA-256 of the running build (self-updates only)
+	updating    atomic.Bool
+	triedUpdate map[string]int
 
 	// Readers and Runtime feed the heartbeat (set by the caller).
 	Readers func() int
@@ -151,7 +163,12 @@ func NewAgent(cfg AgentConfig, log *slog.Logger) (*Agent, error) {
 	a := &Agent{cfg: cfg, log: log, http: client, base: u.String() + strings.TrimSuffix(basePath, "/"),
 		osName: runtime.GOOS + "/" + runtime.GOARCH, byExt: map[string]int64{}, containers: map[int64]model.Container{},
 		hubID: map[int64]int64{}, toLocal: map[int64]int64{}, checkpoints: map[int64]time.Time{}, updates: map[int64]bool{},
-		session: randomID(), lines: make(chan pendingLine, cfg.QueueSize)}
+		session: randomID(), lines: make(chan pendingLine, cfg.QueueSize), triedUpdate: map[string]int{}}
+	if cfg.UpdateDir != "" {
+		if self, err := os.Executable(); err == nil {
+			a.selfSum, _ = FileSHA256(self)
+		}
+	}
 	a.cfg.Hub = u.String()
 	if cfg.StateFile != "" {
 		if b, err := os.ReadFile(cfg.StateFile); err == nil {
@@ -195,7 +212,9 @@ func (a *Agent) Name() string {
 // reused, otherwise the join token is exchanged for new ones.
 func (a *Agent) Enroll(ctx context.Context, name, machineID string) error {
 	a.mu.Lock()
-	reuse := a.st.Secret != "" && a.st.Hub == a.cfg.Hub && a.st.MachineID == machineID
+	// Agents enrolled before the machine ID gained its "/<machine-id>" part keep their
+	// credentials.
+	reuse := a.st.Secret != "" && a.st.Hub == a.cfg.Hub && (a.st.MachineID == machineID || strings.HasPrefix(machineID, a.st.MachineID+"/"))
 	a.mu.Unlock()
 	if reuse {
 		return nil
@@ -446,15 +465,71 @@ func (a *Agent) RecordEvent(_ context.Context, ev storage.Event) {
 	a.events = append(a.events, ev)
 }
 
+// Stats keeps a container's latest resource sample for the next stats report.
+func (a *Agent) Stats(localID int64, s model.Stats) {
+	a.mu.Lock()
+	if a.usage == nil {
+		a.usage = map[int64]model.Stats{}
+	}
+	a.usage[localID] = s
+	a.mu.Unlock()
+}
+
+// Capacity records the host's CPUs and memory for the next stats report.
+func (a *Agent) Capacity(c model.Capacity) {
+	a.mu.Lock()
+	a.capacity = &c
+	a.mu.Unlock()
+}
+
+// sendStats reports the latest samples of registered containers every StatsInterval.
+func (a *Agent) sendStats(ctx context.Context) {
+	t := time.NewTicker(StatsInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		a.mu.Lock()
+		if a.statsGone {
+			a.mu.Unlock()
+			return
+		}
+		req := StatsRequest{Capacity: a.capacity}
+		for local, s := range a.usage {
+			if id := a.hubID[local]; id != 0 {
+				req.Samples = append(req.Samples, SourceStats{Source: id, Stats: s})
+			}
+		}
+		a.usage = map[int64]model.Stats{}
+		a.mu.Unlock()
+		if len(req.Samples) == 0 && req.Capacity == nil {
+			continue
+		}
+		err := a.authCall(ctx, "/stats", req, nil)
+		var se *statusError
+		if errors.As(err, &se) && (se.status == http.StatusNotFound || se.status == http.StatusMethodNotAllowed) {
+			a.mu.Lock()
+			a.statsGone = true
+			a.mu.Unlock()
+			a.log.Info("agent: the hub is older and doesn't take resource usage; upgrade it to see CPU and memory")
+			return
+		}
+	}
+}
+
 // ---- sending ----
 
 // Run sends batches and heartbeats until ctx ends (then flushes once more). It returns
-// ErrRevoked if the hub refuses this host.
+// ErrRevoked if the hub refuses this host, and *UpdatedError after a self-update.
 func (a *Agent) Run(ctx context.Context) error {
 	hbCtx, stopHB := context.WithCancel(ctx)
 	defer stopHB()
 	revoked := make(chan error, 1)
 	go a.heartbeats(hbCtx, revoked)
+	go a.sendStats(hbCtx)
 
 	var batch []pendingLine
 	size := 0
@@ -485,23 +560,30 @@ func (a *Agent) Run(ctx context.Context) error {
 				return err
 			}
 		case err := <-revoked:
+			var up *UpdatedError
+			if errors.As(err, &up) {
+				a.finalFlush(&batch, flush)
+			}
 			return err
 		case <-ctx.Done():
-			// Last chance for what is queued; whatever does not make it is read again from
-			// Docker next start, since the hub's checkpoint only covers stored lines.
-			final, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-		drain:
-			for {
-				select {
-				case pl := <-a.lines:
-					batch = append(batch, pl)
-				default:
-					break drain
-				}
-			}
-			_ = flush(final)
+			a.finalFlush(&batch, flush)
 			return nil
+		}
+	}
+}
+
+// finalFlush is the last chance for what is queued; whatever does not make it is read again
+// from Docker next start, since the hub's checkpoint only covers stored lines.
+func (a *Agent) finalFlush(batch *[]pendingLine, flush func(context.Context) error) {
+	final, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		select {
+		case pl := <-a.lines:
+			*batch = append(*batch, pl)
+		default:
+			_ = flush(final)
+			return
 		}
 	}
 }
@@ -651,7 +733,8 @@ func (a *Agent) retryWait(ctx context.Context, err error, delay *time.Duration) 
 func (a *Agent) heartbeats(ctx context.Context, revoked chan<- error) {
 	beat := func() {
 		a.mu.Lock()
-		hb := Heartbeat{Version: a.cfg.Version, Containers: len(a.containers), Queue: len(a.lines), Runtime: a.Runtime, Error: a.lastErr}
+		hb := Heartbeat{Version: a.cfg.Version, Containers: len(a.containers), Queue: len(a.lines), Runtime: a.Runtime, Error: a.lastErr,
+			Platform: a.osName, SHA256: a.selfSum, AutoUpdate: a.cfg.UpdateDir != "" && a.selfSum != ""}
 		if !a.oldest.IsZero() {
 			hb.LagSeconds = time.Since(a.oldest).Seconds()
 		}
@@ -671,6 +754,9 @@ func (a *Agent) heartbeats(ctx context.Context, revoked chan<- error) {
 		if err != nil {
 			a.setErr(err)
 			return
+		}
+		if resp.Update != nil && hb.AutoUpdate {
+			go a.selfUpdate(ctx, *resp.Update, revoked)
 		}
 		if resp.Resync {
 			a.mu.Lock()

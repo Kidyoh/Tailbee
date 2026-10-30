@@ -1,5 +1,5 @@
 import { useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
-import { Bell, BellOff, Hash, Mail, MessageSquare, Pencil, Plus, Send, Siren, Trash2, Webhook } from "lucide-react";
+import { Bell, BellOff, Hash, Mail, MessageSquare, Pencil, Plus, Send, Siren, Trash2, Users, Webhook } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TimeSeriesChart } from "@/components/charts/time-series";
 import { SeverityBadge } from "@/components/intel/severity";
@@ -35,6 +35,7 @@ type Tab = "rules" | "channels" | "history";
 
 const CHANNEL_ICON: Record<string, React.ReactNode> = {
   slack: <Hash />,
+  teams: <Users />,
   discord: <MessageSquare />,
   telegram: <Send />,
   email: <Mail />,
@@ -63,7 +64,7 @@ export function AlertsPage() {
       <header className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
           <h1 className="text-xl font-semibold tracking-tight">Alerts</h1>
-          <p className="text-sm text-fg-muted">Notify Slack, Discord, Telegram, email or any webhook when a query crosses a threshold or an incident opens</p>
+          <p className="text-sm text-fg-muted">Notify Slack, Teams, Discord, Telegram, email or any webhook when a query crosses a threshold or an incident opens</p>
         </div>
         <Segmented<Tab>
           label="Section"
@@ -346,6 +347,15 @@ function ChannelsTab({ channels, loading, onEdit }: { channels: Channel[] | unde
   );
 }
 
+// Where to find the address each channel needs.
+const CHANNEL_HELP: Record<string, string> = {
+  slack: "In Slack: create an app with Incoming Webhooks, add one to the channel and paste its URL.",
+  teams:
+    "In Teams: open the channel's ⋯ menu → Workflows → \"Post to a channel when a webhook request is received\", pick the team and channel, then paste the URL it gives you.",
+  discord: "In Discord: channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.",
+  telegram: "Create a bot with @BotFather for the token; the chat ID is the group or user it should write to.",
+};
+
 const FIELD_LABEL: Record<string, string> = {
   webhook_url: "Webhook URL",
   bot_token: "Bot token",
@@ -395,7 +405,7 @@ function ChannelForm({ channel, onClose }: { channel: Channel | null; onClose: (
       <DialogContent title={channel ? "Edit channel" : "New channel"} description="Secrets are stored on the server and never sent back to the browser." className="max-w-xl">
         <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
           {!channel && (
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {(types.data ?? []).map((t) => (
                 <button
                   key={t.type}
@@ -411,11 +421,12 @@ function ChannelForm({ channel, onClose }: { channel: Channel | null; onClose: (
                   )}
                 >
                   {CHANNEL_ICON[t.type]}
-                  {t.label.replace(" (SMTP)", "")}
+                  {t.label.replace(" (SMTP)", "").replace("Microsoft ", "")}
                 </button>
               ))}
             </div>
           )}
+          {CHANNEL_HELP[type] && <p className="rounded-md bg-surface-2 px-3 py-2 text-xs leading-relaxed text-fg-muted">{CHANNEL_HELP[type]}</p>}
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-fg-muted">Name</span>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`#alerts on ${spec?.label ?? type}`} />

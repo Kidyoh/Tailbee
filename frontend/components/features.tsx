@@ -27,7 +27,7 @@ const BIG = [
 ];
 
 const SMALL = [
-  { Icon: BellRing, title: "Alerts you can rehearse", text: "Replay a rule against last week before you save it. Slack, Discord, Telegram, email or any webhook." },
+  { Icon: BellRing, title: "Alerts you can rehearse", text: "Replay a rule against last week before you save it. Slack, Teams, Discord, Telegram, email or any webhook." },
   { Icon: Hexagon, title: "The whole fleet", text: "A honeycomb of every container shaded by health, beside an error heatmap across time." },
   { Icon: ShieldCheck, title: "Locked by default", text: "A one-time setup code, argon2id passwords, roles, API tokens and encrypted alert credentials. No telemetry." },
 ];

@@ -649,7 +649,7 @@ func (s *Server) registerAnomalies(api huma.API) {
 
 type ChannelInput struct {
 	Name    string            `json:"name" minLength:"1" maxLength:"100"`
-	Type    string            `json:"type" enum:"slack,discord,telegram,email,webhook"`
+	Type    string            `json:"type" enum:"slack,teams,discord,telegram,email,webhook"`
 	Config  map[string]string `json:"config"`
 	Enabled bool              `json:"enabled"`
 }

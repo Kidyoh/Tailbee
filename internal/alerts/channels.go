@@ -1,5 +1,5 @@
 // Package alerts evaluates alert rules and delivers notifications to channels (Slack,
-// Discord, Telegram, email, generic webhooks) with deduplication, cooldowns, grouping and
+// Microsoft Teams, Discord, Telegram, email, generic webhooks) with deduplication, cooldowns, grouping and
 // quiet hours.
 package alerts
 
@@ -49,6 +49,7 @@ type ChannelSpec struct {
 // Specs lists supported channel types.
 var Specs = []ChannelSpec{
 	{Type: "slack", Label: "Slack", Required: []string{"webhook_url"}, Secret: []string{"webhook_url"}},
+	{Type: "teams", Label: "Microsoft Teams", Required: []string{"webhook_url"}, Secret: []string{"webhook_url"}},
 	{Type: "discord", Label: "Discord", Required: []string{"webhook_url"}, Secret: []string{"webhook_url"}},
 	{Type: "telegram", Label: "Telegram", Required: []string{"bot_token", "chat_id"}, Optional: []string{"api_url"}, Secret: []string{"bot_token"}},
 	{Type: "email", Label: "Email (SMTP)", Required: []string{"host", "port", "from", "to"}, Optional: []string{"username", "password", "tls"}, Secret: []string{"password"}},
@@ -152,6 +153,8 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 			text += "\n<" + m.URL + "|Open in Tailbee>"
 		}
 		return s.postJSON(ctx, cfg["webhook_url"], map[string]any{"text": text}, nil)
+	case "teams":
+		return s.postJSON(ctx, cfg["webhook_url"], teamsCard(m), nil)
 	case "discord":
 		embed := map[string]any{"title": headline(m), "description": m.Body, "color": severityColor[m.Severity], "timestamp": m.TS.UTC().Format(time.RFC3339)}
 		if m.URL != "" {
@@ -185,6 +188,52 @@ func (s *Sender) Send(ctx context.Context, c storage.Channel, m Message) error {
 		return s.sendEmail(c, m)
 	}
 	return fmt.Errorf("unsupported channel type %q", c.Type)
+}
+
+var teamsColor = map[storage.Severity]string{
+	storage.SeverityLow: "Default", storage.SeverityMedium: "Warning", storage.SeverityHigh: "Attention", storage.SeverityCritical: "Attention",
+}
+
+// teamsCard is an Adaptive Card message, what a Teams Workflow ("Post to a channel when a
+// webhook request is received") expects; the retired Office 365 connectors accepted it too.
+func teamsCard(m Message) map[string]any {
+	color := teamsColor[m.Severity]
+	switch m.Status {
+	case "resolved":
+		color = "Good"
+	case "test":
+		color = "Accent"
+	}
+	if color == "" {
+		color = "Default"
+	}
+	body := []any{
+		map[string]any{"type": "TextBlock", "text": headline(m), "weight": "Bolder", "size": "Medium", "color": color, "wrap": true},
+	}
+	if m.Body != "" {
+		body = append(body, map[string]any{"type": "TextBlock", "text": m.Body, "wrap": true})
+	}
+	facts := []any{map[string]any{"title": "Status", "value": m.Status}}
+	if m.Severity != "" {
+		facts = append(facts, map[string]any{"title": "Severity", "value": string(m.Severity)})
+	}
+	if m.Rule != "" {
+		facts = append(facts, map[string]any{"title": "Rule", "value": m.Rule})
+	}
+	if !m.TS.IsZero() {
+		facts = append(facts, map[string]any{"title": "Time", "value": m.TS.UTC().Format("2006-01-02 15:04:05 UTC")})
+	}
+	body = append(body, map[string]any{"type": "FactSet", "facts": facts})
+	card := map[string]any{
+		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+		"type":    "AdaptiveCard", "version": "1.4", "msteams": map[string]any{"width": "Full"}, "body": body,
+	}
+	if m.URL != "" {
+		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in Tailbee", "url": m.URL}}
+	}
+	return map[string]any{"type": "message", "attachments": []any{
+		map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card},
+	}}
 }
 
 func (s *Sender) postJSON(ctx context.Context, url string, v any, headers map[string]string) error {
