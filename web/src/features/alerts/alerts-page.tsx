@@ -64,7 +64,7 @@ export function AlertsPage() {
       <header className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
           <h1 className="text-xl font-semibold tracking-tight">Alerts</h1>
-          <p className="text-sm text-fg-muted">Notify Slack, Discord, Telegram, email or any webhook when a query crosses a threshold or an incident opens</p>
+          <p className="text-sm text-fg-muted">Notify Slack, Teams, Discord, Telegram, email or any webhook when a query crosses a threshold or an incident opens</p>
         </div>
         <Segmented<Tab>
           label="Section"

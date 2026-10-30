@@ -147,6 +147,7 @@ type Demo struct {
 	log   *slog.Logger
 
 	events EventRecorder
+	usage  UsageRecorder
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -279,6 +280,11 @@ func (d *Demo) run(ctx context.Context, start time.Time, history chan struct{}) 
 	defer ticker.Stop()
 	last := start
 	lastPhase := PhaseNormal
+	usage := &usageSim{rng: rand.New(rand.NewPCG(d.opts.Seed, 7)), counters: map[string]*[4]float64{}}
+	var lastUsage time.Time
+	if d.usage != nil {
+		d.usage.SetCapacity(model.Capacity{Host: "demo", CPUs: 4, Mem: 8 << 30})
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -291,6 +297,16 @@ func (d *Demo) run(ctx context.Context, start time.Time, history chan struct{}) 
 			phase, _ := PhaseAt(now, d.opts.Period)
 			d.updateStates(sim, ScenarioAt(now, d.opts.Period), phase, lastPhase)
 			lastPhase = phase
+			if d.usage != nil && now.Sub(lastUsage) >= 5*time.Second {
+				dt := now.Sub(lastUsage)
+				if lastUsage.IsZero() {
+					dt = 5 * time.Second
+				}
+				lastUsage = now
+				for _, s := range services {
+					d.usage.Add(d.sources[s.name], usage.sample(s.name, now, d.opts.Period, dt))
+				}
+			}
 		}
 	}
 }

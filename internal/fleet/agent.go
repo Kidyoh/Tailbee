@@ -95,6 +95,10 @@ type Agent struct {
 
 	lines chan pendingLine
 
+	usage     map[int64]model.Stats // local source ID → latest sample, not sent yet
+	capacity  *model.Capacity
+	statsGone bool // the hub doesn't take stats (older version)
+
 	selfSum     string // SHA-256 of the running build (self-updates only)
 	updating    atomic.Bool
 	triedUpdate map[string]int
@@ -461,6 +465,61 @@ func (a *Agent) RecordEvent(_ context.Context, ev storage.Event) {
 	a.events = append(a.events, ev)
 }
 
+// Stats keeps a container's latest resource sample for the next stats report.
+func (a *Agent) Stats(localID int64, s model.Stats) {
+	a.mu.Lock()
+	if a.usage == nil {
+		a.usage = map[int64]model.Stats{}
+	}
+	a.usage[localID] = s
+	a.mu.Unlock()
+}
+
+// Capacity records the host's CPUs and memory for the next stats report.
+func (a *Agent) Capacity(c model.Capacity) {
+	a.mu.Lock()
+	a.capacity = &c
+	a.mu.Unlock()
+}
+
+// sendStats reports the latest samples of registered containers every StatsInterval.
+func (a *Agent) sendStats(ctx context.Context) {
+	t := time.NewTicker(StatsInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		a.mu.Lock()
+		if a.statsGone {
+			a.mu.Unlock()
+			return
+		}
+		req := StatsRequest{Capacity: a.capacity}
+		for local, s := range a.usage {
+			if id := a.hubID[local]; id != 0 {
+				req.Samples = append(req.Samples, SourceStats{Source: id, Stats: s})
+			}
+		}
+		a.usage = map[int64]model.Stats{}
+		a.mu.Unlock()
+		if len(req.Samples) == 0 && req.Capacity == nil {
+			continue
+		}
+		err := a.authCall(ctx, "/stats", req, nil)
+		var se *statusError
+		if errors.As(err, &se) && (se.status == http.StatusNotFound || se.status == http.StatusMethodNotAllowed) {
+			a.mu.Lock()
+			a.statsGone = true
+			a.mu.Unlock()
+			a.log.Info("agent: the hub is older and doesn't take resource usage; upgrade it to see CPU and memory")
+			return
+		}
+	}
+}
+
 // ---- sending ----
 
 // Run sends batches and heartbeats until ctx ends (then flushes once more). It returns
@@ -470,6 +529,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer stopHB()
 	revoked := make(chan error, 1)
 	go a.heartbeats(hbCtx, revoked)
+	go a.sendStats(hbCtx)
 
 	var batch []pendingLine
 	size := 0

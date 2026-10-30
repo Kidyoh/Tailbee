@@ -78,6 +78,8 @@ type Docker struct {
 	Host        string `yaml:"host"`
 	Backfill    int    `yaml:"backfill"`
 	IgnoreLabel string `yaml:"ignore_label"`
+	// Stats samples each running container's CPU, memory, network and disk use.
+	Stats bool `yaml:"stats"`
 }
 
 type Demo struct {
@@ -161,7 +163,7 @@ func Default() Config {
 		DataDir:      "./data",
 		LogLevel:     "info",
 		LogFormat:    "text",
-		Docker:       Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore"},
+		Docker:       Docker{Enabled: true, Backfill: 500, IgnoreLabel: "tailbee.ignore", Stats: true},
 		AgentUpdates: true,
 		Demo:         Demo{Period: Duration(10 * time.Minute), Backfill: Duration(time.Hour)},
 		Retention:    Retention{MaxAge: Duration(7 * 24 * time.Hour), MaxSize: Bytes(5 << 30)},
@@ -224,6 +226,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	boolean("TAILBEE_DOCKER", &cfg.Docker.Enabled)
 	str("TAILBEE_DOCKER_HOST", &cfg.Docker.Host)
 	str("TAILBEE_DOCKER_IGNORE_LABEL", &cfg.Docker.IgnoreLabel)
+	boolean("TAILBEE_DOCKER_STATS", &cfg.Docker.Stats)
 	if v := getenv("TAILBEE_DOCKER_BACKFILL"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {

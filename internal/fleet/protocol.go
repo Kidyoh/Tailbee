@@ -10,6 +10,7 @@
 //	POST push       a gzip'd batch of lines, events and container updates
 //	POST heartbeat  status every 15 s; the hub may ask the agent to re-register, or offer
 //	                its own build when the agent runs another (self-update)
+//	POST stats      resource usage every 5 s (docker stats) and the host's capacity
 //	GET  download   an agent binary (join token or agent secret)
 //	GET  install.sh the one-line installer (also at /join/{token})
 //
@@ -107,6 +108,21 @@ type PushRequest struct {
 type PushResponse struct {
 	Accepted int     `json:"accepted"`
 	Unknown  []int64 `json:"unknown,omitempty"`
+}
+
+// StatsInterval is how often agents sample and send resource usage.
+const StatsInterval = 5 * time.Second
+
+// SourceStats is one container's latest sample, by hub source ID.
+type SourceStats struct {
+	Source int64 `json:"s"`
+	model.Stats
+}
+
+// StatsRequest carries the latest samples and the host's capacity.
+type StatsRequest struct {
+	Capacity *model.Capacity `json:"capacity,omitempty"`
+	Samples  []SourceStats   `json:"samples"`
 }
 
 // Heartbeat reports the agent's state.

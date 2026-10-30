@@ -36,6 +36,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/sandbox"
 	"github.com/kidyoh/tailbee/internal/secrets"
 	"github.com/kidyoh/tailbee/internal/server"
+	"github.com/kidyoh/tailbee/internal/stats"
 	"github.com/kidyoh/tailbee/internal/storage"
 	"github.com/kidyoh/tailbee/internal/storage/sqlite"
 	"github.com/kidyoh/tailbee/internal/templates"
@@ -376,10 +377,12 @@ func serve() error {
 
 	// Agents on other hosts feed the same registry, pipeline and engine.
 	fleetHub := fleet.NewHub(store, reg, pipe, engine, log)
+	usage := stats.New() // live CPU/memory of every container (memory only)
+	fleetHub.Usage = usage
 
 	deps := api.Deps{Version: version, Store: store, Registry: reg, Hub: hub, Meter: meter, Retention: retentionPolicy(cfg), Log: log,
 		Intel: store, Templates: tmpl, Engine: engine, Alerts: alertMgr, Auth: authSvc, Sandbox: sb,
-		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image()}
+		Fleet: fleetHub, PublicURL: cfg.PublicURL, Image: image(), Usage: usage}
 	if tlsSrv != nil {
 		deps.TLSFingerprint, deps.TLSPin = tlsSrv.Fingerprint, tlsSrv.PublicKeyPin
 	}
@@ -395,8 +398,12 @@ func serve() error {
 	var watcherDone chan struct{}
 	if cfg.Docker.Enabled {
 		self, _ := os.Hostname() // the short container ID when running in Docker
-		sink := &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine}
-		w, err := docker.New(docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}, sink, log)
+		sink := &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine, Usage: usage}
+		opts := docker.Options{Host: cfg.Docker.Host, Backfill: cfg.Docker.Backfill, IgnoreLabel: cfg.Docker.IgnoreLabel, SelfID: self}
+		if cfg.Docker.Stats {
+			opts.StatsEvery = fleet.StatsInterval
+		}
+		w, err := docker.New(opts, sink, log)
 		if err != nil {
 			log.Warn("docker: client init failed; live discovery disabled", "err", err)
 		} else {
@@ -414,6 +421,7 @@ func serve() error {
 
 	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)
 	dm.SetEventRecorder(engine)
+	dm.SetUsageRecorder(usage)
 	deps.Demo = dm
 	if cfg.Demo.Enabled {
 		if err := dm.Start(ctx); err != nil {

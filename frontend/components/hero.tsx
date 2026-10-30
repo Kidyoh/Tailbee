@@ -38,7 +38,7 @@ export function Hero({ version }: { version: string | null }) {
 }
 
 const RUNS = ["Docker", "Compose", "Linux", "macOS"];
-const ALERTS = ["Slack", "Discord", "Telegram", "Email", "Webhooks"];
+const ALERTS = ["Slack", "Teams", "Discord", "Telegram", "Email", "Webhooks"];
 
 export function Strip() {
   return (

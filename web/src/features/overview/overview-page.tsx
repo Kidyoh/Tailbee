@@ -24,6 +24,7 @@ import { EVENT_STYLE, levelTimeData, SEVERITY_VAR } from "@/lib/intel";
 import { useUI, withHost } from "@/lib/ui-store";
 import { EmptyState } from "./empty-state";
 import { KpiCard, KpiSkeleton } from "./kpi-card";
+import { ResourcesPanel } from "./resources-panel";
 
 export function OverviewPage() {
   const containers = useLive((s) => s.containers);
@@ -38,6 +39,7 @@ export function OverviewPage() {
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
       <KpiStrip />
       <VolumePanel />
+      <ResourcesPanel />
       <LazyMount minHeight={368} className="grid gap-4 lg:grid-cols-5">
         <FleetPanel className="lg:col-span-2" />
         <HeatmapPanel className="lg:col-span-3" />

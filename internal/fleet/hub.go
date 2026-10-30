@@ -80,11 +80,19 @@ type Hub struct {
 	// different build the hub's own.
 	Dist    *Dist
 	Updates bool
+	// Usage receives agents' resource samples (the hub's stats.Store); nil drops them.
+	Usage UsageRecorder
 
 	mu      sync.Mutex
 	agents  map[int64]*live
 	secrets map[string]int64 // hash → agent ID (cache)
 	owners  map[int64]int64  // source ID → agent ID
+}
+
+// UsageRecorder keeps resource samples.
+type UsageRecorder interface {
+	Add(sourceID int64, s model.Stats)
+	SetCapacity(c model.Capacity)
 }
 
 // NewHub returns a hub; mount Handler under /api/v1/agent/.
@@ -224,6 +232,7 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("POST "+basePath+"sources", h.authed(h.sources))
 	mux.HandleFunc("POST "+basePath+"push", h.authed(h.push))
 	mux.HandleFunc("POST "+basePath+"heartbeat", h.authed(h.heartbeatHandler))
+	mux.HandleFunc("POST "+basePath+"stats", h.authed(h.statsHandler))
 	mux.HandleFunc("GET "+basePath+"kubernetes.yaml", h.kubernetesManifest)
 	mux.HandleFunc("GET "+basePath+"install.sh", h.Join)
 	mux.HandleFunc("GET "+basePath+"download", h.download)
@@ -527,4 +536,33 @@ func (h *Hub) heartbeatHandler(w http.ResponseWriter, r *http.Request, l *live) 
 		}
 	}
 	reply(w, resp)
+}
+
+func (h *Hub) statsHandler(w http.ResponseWriter, r *http.Request, l *live) {
+	var req StatsRequest
+	if err := decode(r, &req); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if h.Usage == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if req.Capacity != nil {
+		c := *req.Capacity
+		c.Host = l.agent.Name // containers carry the agent's name as their host
+		h.Usage.SetCapacity(c)
+	}
+	h.mu.Lock()
+	owned := make([]bool, len(req.Samples))
+	for i, s := range req.Samples {
+		owned[i] = h.owners[s.Source] == l.agent.ID
+	}
+	h.mu.Unlock()
+	for i, s := range req.Samples {
+		if owned[i] {
+			h.Usage.Add(s.Source, s.Stats)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

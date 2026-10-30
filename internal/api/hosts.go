@@ -124,7 +124,7 @@ func JoinCommandsFor(hub, token, image, fingerprint, pin string) JoinCommands {
 		Binary:     fmt.Sprintf("curl -fsSL https://tailbee.uk/install.sh | sh\nsudo tailbee agent install --hub %s --token %s%s", hub, token, insecure),
 		Kubernetes: kubectlCommand(hub, token, fingerprint),
 		OneLine:    fetch + " | sudo sh",
-		SSH:        "# on the hub (a token per run is created for you):\nsudo tailbee hosts add root@server-1 admin@server-2\n# or from any machine with SSH access:\nfor h in server-1 server-2; do ssh \"$h\" \"" + strings.ReplaceAll(fetch, `"`, `\"`) + " | sudo sh\"; done",
+		SSH:        sshCommand(hub, token, pin, fetch),
 		CloudInit: fmt.Sprintf(`#cloud-config
 # user-data for new servers: they join the hub on first boot (needs a token for many hosts)
 runcmd:
@@ -142,6 +142,18 @@ runcmd:
         creates: /etc/systemd/system/tailbee-agent.service
 `, yamlQuote(fetch+" | sh")),
 	}
+}
+
+// sshCommand installs agents over SSH with this token, as whoever holds the SSH keys.
+func sshCommand(hub, token, pin, fetch string) string {
+	pinFlag := ""
+	if pin != "" && strings.HasPrefix(hub, "https://") {
+		pinFlag = " --pin '" + pin + "'"
+	}
+	return fmt.Sprintf("# with tailbee installed (the hub, your laptop), as the user whose SSH keys reach the servers:\n"+
+		"tailbee hosts add --hub %s --token %s%s root@server-1 deploy@server-2\n"+
+		"# or with plain ssh:\nfor h in server-1 server-2; do ssh \"$h\" \"%s | sudo sh\"; done",
+		hub, token, pinFlag, strings.ReplaceAll(fetch, `"`, `\"`))
 }
 
 // yamlQuote double-quotes s for YAML.

@@ -2,7 +2,7 @@ export const metadata = { title: "Multiple hosts", description: "One hub, any nu
 
 # Multiple hosts
 
-One hub, any number of hosts. A small agent on each host ships its containers' logs to the hub, where search, patterns, anomalies, incidents and alerts work across all of them. A host is just another dimension: `host:web-2` in any query.
+One hub, any number of hosts. One command adds a server, and a small agent on each host ships its containers' logs to the hub, where search, patterns, anomalies, incidents and alerts work across all of them. A host is just another dimension: `host:web-2` in any query.
 
 The agent is the same `tailbee` binary and image (`tailbee agent`), so there is nothing extra to download or keep in step.
 
@@ -12,7 +12,27 @@ The agent is the same `tailbee` binary and image (`tailbee agent`), so there is 
 <Step title="Create a join command">In the UI: **Hosts → Add a host**. Choose one host or many (a fleet, a Kubernetes cluster) and when the token expires. Or on the hub: `tailbee hosts token`.</Step>
 <Step title="Run it on the host">
 
-<Tabs items={["Docker", "Linux / macOS", "Kubernetes"]} group="install">
+<Tabs items={["Linux server", "SSH", "Docker", "Kubernetes", "cloud-init", "Ansible"]} group="install">
+<Tab>
+
+```sh
+curl -fsSL https://logs.example.com/join/tbee_join_… | sudo sh
+```
+
+The hub serves the installer and the agent itself, so the server only needs to reach the hub. The script picks the build for the server's CPU, checks its SHA-256, installs a hardened `tailbee-agent` systemd service and connects it. A self-signed hub's command adds `--pinnedpubkey`, so curl checks the hub's key instead of skipping the check. `TAILBEE_AGENT_NAME=web-2` before `sh` sets the name shown on the hub.
+
+</Tab>
+<Tab>
+
+```sh
+# installs agents on every server you name, in parallel
+tailbee hosts add --hub https://logs.example.com --token tbee_join_… \
+  root@10.0.0.5 deploy@web-2 deploy@web-3
+```
+
+Run it as the user whose SSH keys reach the servers, on the hub or your laptop (any machine with `tailbee`), with a token made for **many** hosts. It uses your SSH config and agent, runs the one-line install on each server (as root, or with passwordless `sudo`) and reports which joined. On the hub you can leave out `--token`: run with access to the hub's data and it makes a token for exactly those servers, valid for an hour.
+
+</Tab>
 <Tab>
 
 ```sh
@@ -28,20 +48,35 @@ docker run -d --name tailbee-agent --restart unless-stopped \
 <Tab>
 
 ```sh
-curl -fsSL https://tailbee.uk/install.sh | sh
-sudo tailbee agent install --hub https://logs.example.com --token tbee_join_…
-```
-
-This installs a `tailbee-agent` systemd service (or a container, with `--runtime docker`).
-
-</Tab>
-<Tab>
-
-```sh
 kubectl apply -f 'https://logs.example.com/api/v1/agent/kubernetes.yaml?token=tbee_join_…'
 ```
 
 See [Kubernetes](/docs/kubernetes).
+
+</Tab>
+<Tab>
+
+```yaml
+#cloud-config
+# new servers join on first boot (use a token for many hosts)
+runcmd:
+  - "curl -fsSL https://logs.example.com/join/tbee_join_… | sh"
+```
+
+</Tab>
+<Tab>
+
+```yaml
+# tailbee-agents.yml: ansible-playbook -i inventory tailbee-agents.yml
+- name: Tailbee agents
+  hosts: all
+  become: true
+  tasks:
+    - name: Install and connect the Tailbee agent
+      ansible.builtin.shell: "curl -fsSL https://logs.example.com/join/tbee_join_… | sh"
+      args:
+        creates: /etc/systemd/system/tailbee-agent.service
+```
 
 </Tab>
 </Tabs>
@@ -55,7 +90,18 @@ See [Kubernetes](/docs/kubernetes).
 - **Agents dial out.** An agent connects to the hub over HTTPS. Nothing listens on the agent's side, so hosts behind NAT, firewalls, a corporate proxy, Cloudflare Tunnel or an ingress work as they are.
 - **Nothing is lost.** Lines go in batches (every 250 ms or 1 MiB), and the agent moves on only once the hub has taken a batch. If the hub is unreachable, the agent's queue fills and its log readers pause; Docker keeps the lines meanwhile. A batch resent after a lost answer is recognised and not stored twice.
 - **Exact resume.** The hub keeps each container's checkpoint (its newest stored line). An agent that restarts, or is reinstalled from scratch, resumes exactly after it. No gaps, no duplicates.
+- **Live resources.** Agents sample each running container's CPU, memory, network and disk every 5 seconds (what `docker stats` shows) and the server's CPUs and memory, for the **Resources** panel on the overview. Samples stay in the hub's memory; set `TAILBEE_DOCKER_STATS=false` on an agent to turn them off.
 - **Same intelligence.** Remote lines go through the hub's own pipeline: parsing, patterns, baselines, incidents and alerts don't know or care which host a line came from. Agents also report container events (starts, exits with exit codes, restarts, OOM kills, health) and **deploys**: a service that starts on a different image, even the same tag pulled again.
+
+## Keeping agents up to date
+
+Agents installed with the one-line command, SSH, cloud-init or Ansible follow the hub: when the hub runs a different build, each agent downloads it from the hub, checks its SHA-256, makes sure it runs, and restarts into it within half a minute. Upgrading the hub upgrades the fleet; you never log in to the servers. The update is kept in the agent's state directory (`/var/lib/tailbee-agent/bin`), so the service stays read-only everywhere else, and lines go on from the exact checkpoint afterwards.
+
+Set `TAILBEE_AGENT_UPDATES=false` on the hub to stop offering updates. Agents running as containers or in Kubernetes update with their image instead.
+
+<Callout type="note" title="Other CPU architectures">
+  The hub hands out its own build. For servers with another CPU (a Raspberry Pi next to an amd64 hub), put the matching `tailbee` binary in the hub's data directory as `agent-bin/tailbee-linux-arm64` (or `-amd64`, `-arm`): the installer and updates use it.
+</Callout>
 
 ## Security
 
@@ -84,5 +130,7 @@ See [Kubernetes](/docs/kubernetes).
 | `--fingerprint` | `TAILBEE_FINGERPRINT` | pin a self-signed hub certificate |
 | `--insecure-http` | `TAILBEE_INSECURE_HTTP` | allow a plain-HTTP hub (labs only) |
 | `--kubernetes` | `TAILBEE_KUBERNETES` | collect a Kubernetes node (default inside a cluster) |
+| `--auto-update` | `TAILBEE_AGENT_AUTO_UPDATE` | follow the hub's version (set by the one-line install) |
+| | `TAILBEE_DOCKER_STATS` | `false` stops sending CPU and memory |
 
 The protocol is documented in the source (`internal/fleet`), and the [Hosts API](/docs/api/hosts) manages hosts and tokens from scripts.

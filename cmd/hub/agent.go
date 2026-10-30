@@ -117,7 +117,11 @@ func runAgent(args []string) error {
 		return runKubernetesAgent(ag, log, *name, *node, *cluster, *logRoot)
 	}
 	self, _ := os.Hostname()
-	w, err := docker.New(docker.Options{Host: *dockerHost, Backfill: *backfill, IgnoreLabel: "tailbee.ignore", SelfID: self}, ag, log)
+	statsEvery := fleet.StatsInterval
+	if envOr("TAILBEE_DOCKER_STATS", "true") == "false" {
+		statsEvery = 0
+	}
+	w, err := docker.New(docker.Options{Host: *dockerHost, Backfill: *backfill, IgnoreLabel: "tailbee.ignore", SelfID: self, StatsEvery: statsEvery}, ag, log)
 	if err != nil {
 		return err
 	}
