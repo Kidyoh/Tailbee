@@ -1,0 +1,34 @@
+# Tailbee's public demo on Render's free plan (Dashboard → New → Blueprint → this repository).
+# A sandbox: a shared demo account, simulated containers, alerts never sent, visitors'
+# changes reset daily. Free services sleep after 15 minutes idle and wake on the next visit.
+services:
+  - type: web
+    name: tailbee-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "7070"
+      - key: TAILBEE_ADDR
+        value: ":7070"
+      - key: TAILBEE_SANDBOX
+        value: "true"
+      - key: TAILBEE_DEMO
+        value: "true"
+      - key: TAILBEE_DOCKER
+        value: "false"
+      - key: TAILBEE_RETENTION
+        value: 2d
+      - key: TAILBEE_RETENTION_SIZE
+        value: 1GB
+      - key: TAILBEE_SECURE_COOKIE
+        value: "true"
+      # Render's proxy terminates HTTPS and connects from a private address.
+      - key: TAILBEE_TRUSTED_PROXIES
+        value: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32
+      - key: TAILBEE_LOG_FORMAT
+        value: json
