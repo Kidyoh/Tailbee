@@ -1,11 +1,16 @@
 import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
+import { DEMO_URL } from "./lib/site";
 
 const config: NextConfig = {
   reactStrictMode: true,
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   poweredByHeader: false,
   images: { formats: ["image/avif", "image/webp"] },
+  // tailbee.uk/demo: a short address for the live demo that can move without a code change.
+  async redirects() {
+    return [{ source: "/demo", destination: DEMO_URL, permanent: false }];
+  },
   async headers() {
     return [
       {

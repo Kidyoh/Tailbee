@@ -72,14 +72,16 @@ The sign-in page then offers **Enter the demo**, which signs visitors in to one 
   Keep `TAILBEE_DOCKER=false`. With Docker discovery on, anyone could read your real containers' logs; Tailbee warns at startup if you combine the two.
 </Callout>
 
-### On Hugging Face Spaces
+### On Render (free)
 
-[`deploy/huggingface`](https://github.com/kidyoh/tailbee/tree/main/deploy/huggingface) has a ready-made Space: a Dockerfile that builds Tailbee from GitHub and runs it as a sandbox on the free tier.
+[`render.yaml`](https://github.com/kidyoh/tailbee/blob/main/render.yaml) at the root of the repository is a ready-made Render Blueprint: it builds Tailbee from the repository and runs it as a sandbox on the free plan.
 
 <Steps>
-<Step title="Create the Space">On Hugging Face, **New Space**, pick the **Docker** SDK and a blank template, and set it to public.</Step>
-<Step title="Add the two files">Upload `Dockerfile` and `README.md` from `deploy/huggingface`. The Space builds in a few minutes.</Step>
-<Step title="Share the direct address">Use the `https://<user>-<space>.hf.space` address, not the Space page: Tailbee refuses to run inside another site's frame, so the preview on the Space page stays blank.</Step>
+<Step title="Create it">On Render, **New → Blueprint**, pick your fork of the repository and **Apply**. The first build takes a few minutes.</Step>
+<Step title="Share the address">Render gives it an address like `https://tailbee-demo.onrender.com`. Every push to `main` deploys again.</Step>
+<Step title="Link it from your site">The website redirects `/demo` to `DEMO_URL` (default `https://tailbee-demo.onrender.com`); set that variable on Vercel if your address differs.</Step>
 </Steps>
 
-Free Spaces sleep after 48 hours without visitors; the next visit wakes it in about half a minute, with a fresh hour of history.
+Free services sleep after 15 minutes without visitors; the next visit wakes it in about a minute, with a fresh hour of history. The demo uses about 50 MB of memory, well within the free plan.
+
+Hugging Face Spaces work too on paid hardware (free accounts can no longer create Docker Spaces): [`deploy/huggingface`](https://github.com/kidyoh/tailbee/tree/main/deploy/huggingface) has the Dockerfile and Space README.

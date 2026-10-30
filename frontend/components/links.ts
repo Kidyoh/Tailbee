@@ -5,4 +5,5 @@ export const LINKS = [
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
   { href: "/docs", label: "Docs" },
+  { href: "/demo", label: "Live demo" },
 ];
