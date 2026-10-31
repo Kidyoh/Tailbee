@@ -18,10 +18,12 @@ interface Props {
   maxPoints?: number;
   /** Highlight the last point with a dot (live series). */
   live?: boolean;
+  /** Fixed top of the y axis (e.g. 100 for percentages); default fits the data. */
+  yMax?: number;
 }
 
 /** Tiny SVG chart for KPI cards, table rows and live rates. Long series are LTTB-downsampled. */
-export function Sparkline({ xs, ys, color = "var(--accent)", height = 36, className, kind = "area", ariaLabel, onHover, maxPoints = 160, live }: Props) {
+export function Sparkline({ xs, ys, color = "var(--accent)", height = 36, className, kind = "area", ariaLabel, onHover, maxPoints = 160, live, yMax }: Props) {
   const [ref, { width }] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const gradId = useId().replace(/:/g, "");
@@ -29,7 +31,10 @@ export function Sparkline({ xs, ys, color = "var(--accent)", height = 36, classN
   const [dx, dy] = useMemo(() => (xs.length > maxPoints && kind !== "bars" ? lttb(xs, ys, maxPoints) : [xs, ys]), [xs, ys, maxPoints, kind]);
   const pad = 2;
   const x = useMemo(() => scaleLinear().domain([dx[0] ?? 0, dx[dx.length - 1] ?? 1]).range([pad, Math.max(pad + 1, width - pad)]), [dx, width]);
-  const y = useMemo(() => scaleLinear().domain([0, Math.max(1, (max(dy) ?? 1) * 1.12)]).range([height - 1, 3]), [dy, height]);
+  const y = useMemo(
+    () => scaleLinear().domain([0, yMax && yMax > 0 ? Math.max(yMax, max(dy) ?? 0) : Math.max(1, (max(dy) ?? 1) * 1.12)]).range([height - 1, 3]),
+    [dy, height, yMax],
+  );
 
   const n = dx.length;
   const pathArea = useMemo(
