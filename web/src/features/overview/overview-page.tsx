@@ -25,9 +25,11 @@ import { useUI, withHost } from "@/lib/ui-store";
 import { EmptyState } from "./empty-state";
 import { KpiCard, KpiSkeleton } from "./kpi-card";
 import { ResourcesPanel } from "./resources-panel";
+import { DesignBento, DesignPulse, DesignServices, DesignSwitcher, readDesign, type Design } from "./overview-designs";
 
 export function OverviewPage() {
   const containers = useLive((s) => s.containers);
+  const [design, setDesign] = useState<Design>(readDesign);
   if (containers !== null && activeContainers(containers).length === 0) {
     return (
       <div className="p-4 md:p-6">
@@ -35,8 +37,18 @@ export function OverviewPage() {
       </div>
     );
   }
+  const Candidate = { pulse: DesignPulse, bento: DesignBento, services: DesignServices, current: null }[design];
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 pb-20 md:p-6 md:pb-20">
+      <DesignSwitcher value={design} onChange={setDesign} />
+      {Candidate ? <Candidate /> : <CurrentDesign />}
+    </div>
+  );
+}
+
+function CurrentDesign() {
+  return (
+    <>
       <KpiStrip />
       <VolumePanel />
       <ResourcesPanel />
@@ -52,7 +64,7 @@ export function OverviewPage() {
         <ContainersPanel className="lg:col-span-3" />
         <RecentErrors className="lg:col-span-2" />
       </LazyMount>
-    </div>
+    </>
   );
 }
 
@@ -60,7 +72,7 @@ function useHover() {
   return useState<{ x: number; y: number } | null>(null);
 }
 
-function KpiStrip() {
+export function KpiStrip() {
   const { from, to, refreshMs } = useResolvedRange();
   const overview = useOverview({ from, to }, refreshMs);
   const live = useLive();
@@ -166,7 +178,7 @@ function HealthBar({ healthy, unhealthy, stopped }: { healthy: number; unhealthy
   );
 }
 
-function VolumePanel() {
+export function VolumePanel() {
   const { from, to } = useResolvedRange();
   const range = useTimeRange((s) => s.range);
   const setAbsolute = useTimeRange((s) => s.setAbsolute);
@@ -243,7 +255,7 @@ function VolumePanel() {
   );
 }
 
-function ContainersPanel({ className }: { className?: string }) {
+export function ContainersPanel({ className }: { className?: string }) {
   const all = useLive((s) => s.containers);
   const perSource = useLive((s) => s.perSource);
   const host = useUI((s) => s.host);
@@ -317,7 +329,7 @@ function ContainersPanel({ className }: { className?: string }) {
   );
 }
 
-function RecentErrors({ className }: { className?: string }) {
+export function RecentErrors({ className }: { className?: string }) {
   const { from, to } = useResolvedRange();
   const host = useUI((s) => s.host);
   const openContext = useUI((s) => s.openContext);
@@ -400,7 +412,7 @@ function IncidentKpi({ sparkXs, stepMs, active }: { sparkXs: number[]; stepMs: n
   );
 }
 
-function FleetPanel({ className }: { className?: string }) {
+export function FleetPanel({ className }: { className?: string }) {
   const all = useLive((s) => s.containers);
   const rates = useLive((s) => s.perSource);
   const errors = useLive((s) => s.perSourceErrors);
@@ -461,7 +473,7 @@ function FleetPanel({ className }: { className?: string }) {
   );
 }
 
-function HeatmapPanel({ className }: { className?: string }) {
+export function HeatmapPanel({ className }: { className?: string }) {
   const { from, to } = useResolvedRange();
   const host = useUI((s) => s.host);
   const all = useLive((s) => s.containers);
@@ -510,7 +522,7 @@ function HeatmapPanel({ className }: { className?: string }) {
   );
 }
 
-function IncidentsPanel({ className }: { className?: string }) {
+export function IncidentsPanel({ className }: { className?: string }) {
   const { from, to } = useResolvedRange();
   const incidents = useIncidents({ from, to });
   const navigate = useNavigate();
@@ -550,7 +562,7 @@ function IncidentsPanel({ className }: { className?: string }) {
   );
 }
 
-function NoisyPatterns({ className }: { className?: string }) {
+export function NoisyPatterns({ className }: { className?: string }) {
   const { from, to } = useResolvedRange();
   const host = useUI((s) => s.host);
   const navigate = useNavigate();
