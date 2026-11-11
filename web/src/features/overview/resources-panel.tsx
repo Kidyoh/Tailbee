@@ -24,12 +24,12 @@ const ago = (i: number, n: number) => {
 };
 
 /** Warn and error colours as a value nears its ceiling. */
-export function tone(ratio: number, base: string) {
+function tone(ratio: number, base: string) {
   return ratio >= 0.9 ? "var(--error)" : ratio >= 0.75 ? "var(--warn)" : base;
 }
 
 /** Sums series of different lengths, aligned on their latest sample. */
-export function sumSeries(series: number[][]): number[] {
+function sumSeries(series: number[][]): number[] {
   const len = Math.max(0, ...series.map((s) => s.length));
   const out = new Array<number>(len).fill(0);
   for (const s of series) for (let i = 0; i < s.length; i++) out[len - s.length + i]! += s[i]!;
@@ -37,7 +37,7 @@ export function sumSeries(series: number[][]): number[] {
 }
 
 /** A ring that fills to ratio, with the value in the middle. */
-export function Ring({ ratio, color, label, value, sub }: { ratio: number; color: string; label: string; value: string; sub: string }) {
+function Ring({ ratio, color, label, value, sub }: { ratio: number; color: string; label: string; value: string; sub: string }) {
   const r = 38;
   const c = 2 * Math.PI * r;
   const f = Math.max(0, Math.min(1, ratio));
