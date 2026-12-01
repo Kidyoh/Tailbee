@@ -1,7 +1,9 @@
 /** Site-wide settings. Override the URLs with environment variables on Vercel. */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://tailbee.uk").replace(/\/$/, "");
-export const RELEASES_URL = (process.env.NEXT_PUBLIC_RELEASES_URL ?? "https://releases.tailbee.uk").replace(/\/$/, "");
-export const GITHUB_URL = "https://github.com/kidyoh/tailbee";
+/** Optional release mirror (Cloudflare R2); empty uses GitHub Releases. */
+export const RELEASES_URL = (process.env.NEXT_PUBLIC_RELEASES_URL ?? "").replace(/\/$/, "");
+export const GITHUB_REPO = "kidyoh/tailbee";
+export const GITHUB_URL = `https://github.com/${GITHUB_REPO}`;
 /** The live demo; /demo redirects to it (see next.config.ts). Set DEMO_URL on Vercel to move it. */
 export const DEMO_URL = (process.env.DEMO_URL ?? "https://tailbee-demo.onrender.com").replace(/\/$/, "");
 export const IMAGE = "ghcr.io/kidyoh/tailbee:latest";

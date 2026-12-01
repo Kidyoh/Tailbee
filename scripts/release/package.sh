@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds release archives for every platform plus checksums and a latest.json manifest.
 #
-#   VERSION=1.2.3 RELEASES_URL=https://releases.tailbee.uk scripts/release/package.sh
+#   VERSION=1.2.3 scripts/release/package.sh   (RELEASES_URL: a mirror instead of GitHub Releases)
 #
 # Output in dist/: tailbee_<v>_<os>_<arch>.tar.gz (zip on Windows), checksums.txt,
 # latest.json and latest.txt. The web UI must already be built into internal/web/dist
@@ -10,7 +10,7 @@ set -euo pipefail
 
 VERSION="${VERSION:?set VERSION, e.g. 1.2.3 (no leading v)}"
 VERSION="${VERSION#v}"
-RELEASES_URL="${RELEASES_URL:-https://releases.tailbee.uk}"
+RELEASES_URL="${RELEASES_URL:-https://github.com/kidyoh/tailbee/releases/download}"
 RELEASES_URL="${RELEASES_URL%/}"
 OUT="${OUT:-dist}"
 TARGETS="${TARGETS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64}"
