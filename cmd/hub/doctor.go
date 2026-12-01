@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/moby/moby/client"
@@ -152,9 +151,7 @@ func runDoctor() error {
 	} else {
 		f.Close()
 		os.Remove(f.Name())
-		var st syscall.Statfs_t
-		if syscall.Statfs(cfg.DataDir, &st) == nil {
-			free := int64(st.Bavail) * int64(st.Bsize)
+		if free, ok := diskFree(cfg.DataDir); ok {
 			if free < 1<<30 {
 				bad("only %s free next to the data directory; lower TAILBEE_RETENTION_SIZE or free space", humanBytes(free))
 			} else {

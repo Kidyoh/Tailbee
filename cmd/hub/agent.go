@@ -93,7 +93,7 @@ func runAgent(args []string) error {
 		updateDir = filepath.Join(filepath.Dir(*state), "bin")
 		// An earlier self-update left a newer build: run that one instead.
 		if target, err := fleet.HandoffTarget(updateDir); err == nil {
-			return syscall.Exec(target, append([]string{target}, os.Args[1:]...), os.Environ())
+			return execInto(target)
 		}
 	}
 	cfg := config.Default()
@@ -162,7 +162,7 @@ func runAgent(args []string) error {
 	}
 	var up *fleet.UpdatedError
 	if errors.As(err, &up) {
-		return syscall.Exec(up.Path, append([]string{up.Path}, os.Args[1:]...), os.Environ())
+		return execInto(up.Path)
 	}
 	return err
 }

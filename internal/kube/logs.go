@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/kidyoh/tailbee/internal/ingest"
@@ -121,13 +120,6 @@ func currentLog(dir string) (string, int, bool) {
 		}
 	}
 	return best, bestN, bestN >= 0
-}
-
-func inode(fi os.FileInfo) uint64 {
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		return st.Ino
-	}
-	return 0
 }
 
 // Emit receives complete lines for a source.

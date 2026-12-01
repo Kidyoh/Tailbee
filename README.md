@@ -6,31 +6,41 @@ with the web UI embedded, no external database, nothing to configure.
 
 ![Overview](docs/screenshots/overview-dark.png)
 
-> Status: **Milestone 2.1** — live tail, persistence and search, log templates, anomaly
-> detection, incidents and alerting, with accounts, roles and API tokens built in. The AI copilot, correlation and
-> multi-host fleets follow in later milestones (see [the roadmap](#roadmap)).
+Free and open source ([AGPL-3.0](LICENSE)). Live tail, search, log patterns, anomaly
+detection and incidents, alerts (Slack, Teams, Discord, Telegram, email, webhooks), live CPU
+and memory, and multi-host: other servers, Kubernetes clusters and Vercel projects feed one hub.
+
+**Try it first:** [the live demo](https://tailbee-demo.onrender.com) runs in your browser, nothing to install.
 
 ## Quick start
+
+On a Linux server or a Mac, one command installs it and a short guided setup creates your
+admin account, points your domain, gets HTTPS and runs Tailbee as a service:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kidyoh/tailbee/main/frontend/public/install.sh | sh
+sudo tailbee setup
+```
+
+Or with Docker:
 
 ```sh
 docker run -d --name tailbee -p 7070:7070 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v tailbee-data:/data \
+  -e TAILBEE_ADMIN_PASSWORD=change-me-please \
   ghcr.io/kidyoh/tailbee:latest
 ```
 
-Open <http://localhost:7070> and create the admin account. The first visit asks for a
-one-time **setup code** that Tailbee prints in its log, so only someone with access to the
-host can claim a fresh instance:
+Open <http://localhost:7070> and sign in as `admin`. Every container on the host appears
+within a second. (Leave out `TAILBEE_ADMIN_PASSWORD` and the first visit asks for a one-time
+setup code from `docker logs tailbee 2>&1 | grep setup_code` instead.)
 
-```sh
-docker logs tailbee 2>&1 | grep setup_code
-```
+**More servers:** on the hub, **Hosts → Add a host** gives one command per server
+(`curl … | sudo sh`), a `kubectl apply` for a cluster, SSH, cloud-init and Ansible snippets.
+Agents dial out over HTTPS and update themselves with the hub.
 
-(Or skip the setup page entirely: add `-e TAILBEE_ADMIN_PASSWORD=…` and sign in as `admin`.)
-Every container on the host appears within a second.
-
-No containers handy? Click **Try demo mode** on the welcome screen, or start it directly:
+No containers handy? Start demo mode:
 
 ```sh
 docker run --rm -p 7070:7070 -e TAILBEE_DEMO=true -e TAILBEE_DOCKER=false \
@@ -43,8 +53,8 @@ plays out, rotating through four scenarios: a deploy that exhausts the database 
 cascades into a worker crash loop, a buggy API release that is rolled back, a worker memory
 leak ending in an OOM kill, and a cache that hits its memory limit.
 
-> The image is not published to GHCR yet — until it is, build it locally with
-> `make docker` (tag `tailbee:latest`) or run the binary directly (below).
+Downloads for Linux, macOS and Windows are on the
+[releases page](https://github.com/kidyoh/tailbee/releases), with SHA-256 checksums.
 
 ### Without Docker
 
@@ -280,3 +290,9 @@ Milestone notes: [M1](docs/milestones/m1.md) · [M2](docs/milestones/m2.md) ·
 [M2.1 — authentication](docs/milestones/m2.1.md). Screenshots of
 every page in both themes are in [`docs/screenshots`](docs/screenshots) (regenerate with
 `node web/scripts/screenshots.mjs` against a running demo).
+
+## License
+
+Tailbee is free software under the [GNU Affero General Public License v3.0](LICENSE): use it,
+self-host it and change it freely; if you offer a modified Tailbee to others over a network,
+share your changes under the same license.

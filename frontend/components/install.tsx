@@ -3,7 +3,7 @@
 import { Box, Download, FileCode2, PlayCircle, ShieldCheck, Terminal } from "lucide-react";
 import { useState } from "react";
 import { ARCH_LABEL, formatSize, OS_LABEL, type Release } from "@/lib/releases";
-import { COMPOSE, DOCKER_RUN, INSTALL_SH, RELEASES_URL } from "@/lib/site";
+import { COMPOSE, DOCKER_RUN, GITHUB_URL, INSTALL_SH, RELEASES_URL } from "@/lib/site";
 import { CopyCommand } from "./copy-command";
 import { Heading } from "./heading";
 
@@ -93,7 +93,11 @@ export function Install({ release }: { release: Release | null }) {
                 </div>
               ) : (
                 <p className="mt-4 text-[13px] text-muted">
-                  Direct downloads for Linux, macOS and Windows are published to <span className="break-all font-mono">{RELEASES_URL}</span> with every release.
+                  Direct downloads for Linux, macOS and Windows are published to{" "}
+                  <a href={RELEASES_URL || `${GITHUB_URL}/releases`} className="break-all font-mono underline">
+                    {RELEASES_URL || "GitHub Releases"}
+                  </a>{" "}
+                  with every release.
                 </p>
               )}
             </div>
