@@ -288,8 +288,8 @@ make openapi                 # after changing API handlers
 ```
 
 The website (Next.js, deployed on Vercel) lives in [`frontend/`](frontend/README.md);
-brand assets are in [`brand/`](brand/README.md); release binaries are published to
-Cloudflare R2 by the release workflow.
+brand assets are in [`brand/`](brand/README.md); releases are built with
+[`scripts/release/release.sh`](scripts/release/release.sh) and published on GitHub.
 
 Repository layout: `cmd/hub` (the binary), `cmd/agent` (milestone 4), `internal/{ingest,
 templates,anomaly,alerts,storage,docker,demo,api,server,web,config,registry,metrics,model}`, `web/src/{app,components,

@@ -27,29 +27,20 @@ npm run build      # production build (what Vercel runs)
 The page is statically generated and revalidated hourly, so a new release shows up on the
 site within an hour without a redeploy.
 
-## Releases on Cloudflare R2
+## Releases
 
-The `binaries` job in `.github/workflows/release.yml` runs on every `v*` tag:
+Releases are built on your own machine, never on GitHub:
 
-- builds Linux, macOS and Windows binaries with `scripts/release/package.sh`
-- uploads them to R2 under `v<version>/`, with `checksums.txt`, a `latest.json` manifest
-  (read by this site) and `latest.txt` (read by `install.sh`)
-- attaches the same archives to the GitHub release
+```sh
+scripts/release/release.sh 1.2.3
+```
 
-One-time setup:
+It builds the web UI and the Linux, macOS and Windows binaries, checks them, and uploads
+them with `checksums.txt` to a draft GitHub release. The tag is created when you publish the
+draft. `IMAGE=1` also builds and pushes the Docker image, after `docker login ghcr.io`.
 
-1. **Cloudflare → R2 → Create bucket**, for example `tailbee-releases`.
-2. In the bucket, **Settings → Public access → Custom domain**: connect
-   `releases.tailbee.uk`, or use the `r2.dev` URL.
-3. **R2 → Manage API tokens → Create API token** with *Object Read & Write* on that bucket.
-4. In GitHub, **Settings → Secrets and variables → Actions**:
-   - secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
-   - variables `R2_BUCKET` (`tailbee-releases`) and `RELEASES_URL`
-     (`https://releases.tailbee.uk`)
-
-Until the first release is published, the site hides the download table and shows the
-Docker instructions. Without the R2 settings the job skips the upload with a warning and
-still attaches the files to the GitHub release.
+The site and `install.sh` read GitHub Releases. To serve them from a mirror instead, upload
+`dist/` there and set `NEXT_PUBLIC_RELEASES_URL`.
 
 ## Installer
 
