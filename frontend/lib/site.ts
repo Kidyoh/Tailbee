@@ -13,7 +13,7 @@ export const DOCKER_RUN = `docker run -d --name tailbee -p 7070:7070 \\
   -v tailbee-data:/data \\
   ${IMAGE}`;
 
-export const INSTALL_SH = `curl -fsSL ${SITE_URL}/install.sh | sh`;
+export const INSTALL_SH = "curl -fsSL https://raw.githubusercontent.com/kidyoh/tailbee/main/frontend/public/install.sh | sh";
 
 export const COMPOSE = `services:
   tailbee:
