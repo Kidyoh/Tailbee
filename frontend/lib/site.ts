@@ -6,6 +6,7 @@ export const GITHUB_REPO = "kidyoh/tailbee";
 export const GITHUB_URL = `https://github.com/${GITHUB_REPO}`;
 /** The live demo; /demo redirects to it (see next.config.ts). Set DEMO_URL on Vercel to move it. */
 export const DEMO_URL = (process.env.DEMO_URL ?? "https://tailbee-demo.onrender.com").replace(/\/$/, "");
+export const DEMO_LINK = "/demo";
 export const IMAGE = "ghcr.io/kidyoh/tailbee:latest";
 
 export const DOCKER_RUN = `docker run -d --name tailbee -p 7070:7070 \\

@@ -6,6 +6,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   poweredByHeader: false,
+  agentRules: false, // don't write an AGENTS.md on every `next dev`
   images: { formats: ["image/avif", "image/webp"] },
   // tailbee.uk/demo: a short address for the live demo that can move without a code change.
   async redirects() {
