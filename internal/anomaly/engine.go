@@ -277,12 +277,12 @@ func (e *Engine) Restore(ctx context.Context) {
 				if first < 0 {
 					continue
 				}
-				e.baseline(e.srcTotal, src).Update(float64(v), 0.05)
+				e.baseline(e.srcTotal, src).UpdateRobust(float64(v), 0.05)
 				var ev int64
 				if es := errs.Counts[key]; es != nil {
 					ev = es[i]
 				}
-				e.baseline(e.srcErr, src).Update(float64(ev), 0.05)
+				e.baseline(e.srcErr, src).UpdateRobust(float64(ev), 0.05)
 			}
 			if first >= 0 {
 				any = true

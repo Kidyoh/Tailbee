@@ -2,14 +2,22 @@
 // containers, crash loops, OOM kills) and groups them into incidents.
 package anomaly
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // EWMA tracks an exponentially weighted mean and variance of a per-minute rate.
 type EWMA struct {
 	Mean    float64
 	Var     float64
 	Samples int
+
+	early []float64 // the first minutes, until there are enough to trust the mean
 }
+
+// earlySamples is how many minutes are judged together before the moving average takes over.
+const earlySamples = 15
 
 // Update folds x in with smoothing factor alpha.
 func (e *EWMA) Update(x, alpha float64) {
@@ -24,16 +32,43 @@ func (e *EWMA) Update(x, alpha float64) {
 	e.Samples++
 }
 
-// UpdateRobust is Update with outliers capped (winsorized) at max(3×mean+5, mean+3σ), so a
-// spike — especially one during warm-up, before it can be flagged — cannot inflate the
+// UpdateRobust is Update with outliers capped (winsorized), so a spike cannot inflate the
 // baseline and hide the next one.
+//
+// The first minutes are the hard part: Tailbee is often started in the middle of an outage,
+// and an average would then learn that broken is normal. They are kept and judged together,
+// each capped at 3×median+5, so an outage shorter than half of them leaves no trace. After
+// that the cap is max(3×mean+5, mean+3σ).
 func (e *EWMA) UpdateRobust(x, alpha float64) {
+	if e.Samples == len(e.early) && e.Samples < earlySamples {
+		e.early = append(e.early, x)
+		e.Samples++
+		e.Mean, e.Var = cappedStats(e.early)
+		return
+	}
+	e.early = nil
 	if e.Samples >= 3 {
 		if cap := math.Max(3*e.Mean+5, e.Mean+3*e.Std()); x > cap {
 			x = cap
 		}
 	}
 	e.Update(x, alpha)
+}
+
+// cappedStats is the mean and variance of xs with each value capped at 3×median+5.
+func cappedStats(xs []float64) (mean, variance float64) {
+	sorted := slices.Clone(xs)
+	slices.Sort(sorted)
+	limit := 3*sorted[(len(sorted)-1)/2] + 5
+	n := float64(len(xs))
+	for _, x := range xs {
+		mean += math.Min(x, limit) / n
+	}
+	for _, x := range xs {
+		d := math.Min(x, limit) - mean
+		variance += d * d / n
+	}
+	return mean, variance
 }
 
 // Std is the standard deviation.
