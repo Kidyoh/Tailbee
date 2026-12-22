@@ -148,6 +148,9 @@ type Config struct {
 	Sandbox   Sandbox   `yaml:"sandbox"`
 	TLS       TLS       `yaml:"tls"`
 	Vercel    Vercel    `yaml:"vercel"`
+	// Files are log files to follow (paths or globs); PM2 follows this user's PM2 apps.
+	Files []string `yaml:"files"`
+	PM2   bool     `yaml:"pm2"`
 	// AgentUpdates offers agents installed as binaries the hub's own build, so they follow
 	// the hub's version.
 	AgentUpdates bool `yaml:"agent_updates"`
@@ -276,6 +279,8 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	str("TAILBEE_ACME_DIRECTORY", &cfg.TLS.Directory)
 	str("TAILBEE_ACME_CA", &cfg.TLS.CAFile)
 	boolean("TAILBEE_SANDBOX", &cfg.Sandbox.Enabled)
+	list("TAILBEE_FILES", &cfg.Files)
+	boolean("TAILBEE_PM2", &cfg.PM2)
 	boolean("TAILBEE_AGENT_UPDATES", &cfg.AgentUpdates)
 	str("TAILBEE_VERCEL_TOKEN", &cfg.Vercel.Token)
 	str("TAILBEE_VERCEL_TEAM", &cfg.Vercel.Team)

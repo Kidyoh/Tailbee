@@ -47,7 +47,8 @@ type AgentConfig struct {
 	QueueSize  int           // lines buffered before log readers pause (default 20,000)
 	BatchBytes int           // flush when a batch reaches this size (default 1 MiB)
 	FlushEvery time.Duration // flush at least this often (default 250 ms)
-	Retry      time.Duration // first retry delay (default 1 s; doubles up to 30 s)
+	Retry      time.Duration // first retry delay (default 1 s; doubles up to RetryMax)
+	RetryMax   time.Duration // longest retry delay (default 30 s)
 }
 
 // ErrRevoked means the hub refuses this host for good.
@@ -134,6 +135,9 @@ func NewAgent(cfg AgentConfig, log *slog.Logger) (*Agent, error) {
 	}
 	if cfg.Retry <= 0 {
 		cfg.Retry = time.Second
+	}
+	if cfg.RetryMax <= 0 {
+		cfg.RetryMax = 30 * time.Second
 	}
 	client := cfg.HTTP
 	if client == nil {
@@ -382,7 +386,7 @@ func (a *Agent) registerWithRetry(ctx context.Context, locals []int64) error {
 		if !sleep(ctx, jitter(delay)) {
 			return ctx.Err()
 		}
-		delay = min(delay*2, 30*time.Second)
+		delay = min(delay*2, a.cfg.RetryMax)
 	}
 }
 
@@ -531,6 +535,12 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.heartbeats(hbCtx, revoked)
 	go a.sendStats(hbCtx)
 
+	// A push under way when ctx ends still gets a few seconds: cancelling it would lose its
+	// lines, and some sources (tailbee run) can't be read again.
+	sendCtx, stopSend := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopSend()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(5*time.Second, stopSend) })()
+
 	var batch []pendingLine
 	size := 0
 	tick := time.NewTicker(a.cfg.FlushEvery)
@@ -551,22 +561,22 @@ func (a *Agent) Run(ctx context.Context) error {
 			batch = append(batch, pl)
 			size += len(pl.line.Line) + 32
 			if size >= a.cfg.BatchBytes {
-				if err := flush(ctx); errors.Is(err, ErrRevoked) {
+				if err := flush(sendCtx); errors.Is(err, ErrRevoked) {
 					return err
 				}
 			}
 		case <-tick.C:
-			if err := flush(ctx); errors.Is(err, ErrRevoked) {
+			if err := flush(sendCtx); errors.Is(err, ErrRevoked) {
 				return err
 			}
 		case err := <-revoked:
 			var up *UpdatedError
 			if errors.As(err, &up) {
-				a.finalFlush(&batch, flush)
+				a.finalFlush(sendCtx, &batch, flush)
 			}
 			return err
 		case <-ctx.Done():
-			a.finalFlush(&batch, flush)
+			a.finalFlush(sendCtx, &batch, flush)
 			return nil
 		}
 	}
@@ -574,8 +584,8 @@ func (a *Agent) Run(ctx context.Context) error {
 
 // finalFlush is the last chance for what is queued; whatever does not make it is read again
 // from Docker next start, since the hub's checkpoint only covers stored lines.
-func (a *Agent) finalFlush(batch *[]pendingLine, flush func(context.Context) error) {
-	final, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func (a *Agent) finalFlush(ctx context.Context, batch *[]pendingLine, flush func(context.Context) error) {
+	final, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	for {
 		select {
@@ -727,7 +737,7 @@ func (a *Agent) retryWait(ctx context.Context, err error, delay *time.Duration) 
 	a.setErr(err)
 	a.log.Warn("agent: cannot reach the hub, retrying (log readers pause meanwhile)", "err", err, "in", *delay)
 	sleep(ctx, jitter(*delay))
-	*delay = min(*delay*2, 30*time.Second)
+	*delay = min(*delay*2, a.cfg.RetryMax)
 }
 
 func (a *Agent) heartbeats(ctx context.Context, revoked chan<- error) {

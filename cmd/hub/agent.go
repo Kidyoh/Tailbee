@@ -11,11 +11,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/files"
 	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/kube"
 )
@@ -54,7 +56,7 @@ func defaultAgentState() string {
 
 const agentUsage = `usage: tailbee agent --hub https://logs.example.com --token tbee_join_…
 
-Ships this host's container logs to a Tailbee hub. Create a join token on the hub under
+Ships this host's logs (Docker containers, PM2 apps, log files) to a Tailbee hub. Create a join token on the hub under
 Hosts → Add a host (or "tailbee hosts token" on the hub). The token is only needed the first
 time: the agent saves its own credentials and reuses them.
 
@@ -77,6 +79,9 @@ func runAgent(args []string) error {
 	logRoot := fs.String("log-root", envOr("TAILBEE_LOG_ROOT", "/var/log/pods"), "Kubernetes: where the kubelet writes pod logs")
 	node := fs.String("node", envOr("NODE_NAME", ""), "Kubernetes: this node's name (NODE_NAME, from the downward API)")
 	cluster := fs.String("cluster", envOr("TAILBEE_CLUSTER", "kubernetes"), "Kubernetes: cluster name, shown with the nodes (TAILBEE_CLUSTER)")
+	pm2 := fs.Bool("pm2", envOr("TAILBEE_PM2", "true") == "true", "also collect this user's PM2 apps, when there are any (TAILBEE_PM2)")
+	pm2Home := fs.String("pm2-home", "", "PM2's directory (default: PM2_HOME or ~/.pm2)")
+	logFiles := fs.String("files", envOr("TAILBEE_FILES", ""), "also follow these log files: paths or globs, comma-separated (TAILBEE_FILES)")
 	autoUpdate := fs.Bool("auto-update", envOr("TAILBEE_AGENT_AUTO_UPDATE", "") == "true", "follow the hub's version: download its build and restart into it (TAILBEE_AGENT_AUTO_UPDATE; set by binary installs)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -128,11 +133,33 @@ func runAgent(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Log files and PM2 apps. With these, Docker is optional.
+	fileSrc := &files.Collector{Sink: ag, Log: log}
+	if *state != "" {
+		fileSrc.StateDir = filepath.Dir(*state)
+	}
+	if *pm2 {
+		if fileSrc.PM2Home = *pm2Home; fileSrc.PM2Home == "" {
+			fileSrc.PM2Home = files.DefaultPM2Home()
+		}
+	}
+	for _, g := range strings.Split(*logFiles, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			fileSrc.Globs = append(fileSrc.Globs, g)
+		}
+	}
+	hasFiles := fileSrc.PM2Home != "" || len(fileSrc.Globs) > 0
+
 	// Docker first: the agent enrolls under the daemon's name and engine ID.
 	var host, engine string
 	for delay := time.Second; ; delay = min(delay*2, 30*time.Second) {
 		if host, err = w.Ping(ctx); err == nil {
 			_, engine = w.Identity()
+			break
+		}
+		if hasFiles {
+			host = localName()
+			log.Info("agent: no Docker here; collecting log files", "pm2", fileSrc.PM2Home, "files", fileSrc.Globs)
 			break
 		}
 		log.Warn("agent: cannot reach Docker, retrying", "err", err, "in", delay)
@@ -151,12 +178,16 @@ func runAgent(args []string) error {
 	ag.Readers = func() int { return w.Status().Readers }
 	log.Info("agent: shipping logs", "hub", *hub, "host", ag.Name(), "state", *state)
 
-	watchDone := make(chan struct{})
 	wctx, stopWatch := context.WithCancel(ctx)
-	go func() { w.Run(wctx); close(watchDone) }()
+	var watching sync.WaitGroup
+	watching.Go(func() { w.Run(wctx) })
+	if hasFiles {
+		fileSrc.Host = ag.Name()
+		watching.Go(func() { fileSrc.Run(wctx) })
+	}
 	err = ag.Run(ctx)
 	stopWatch()
-	<-watchDone
+	watching.Wait()
 	if errors.Is(err, fleet.ErrRevoked) {
 		return fmt.Errorf("%w; remove the host on the hub and join again to reconnect it", err)
 	}

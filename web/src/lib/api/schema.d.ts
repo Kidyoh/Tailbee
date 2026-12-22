@@ -1371,7 +1371,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "docker" | "kubernetes";
+            kind: "docker" | "kubernetes" | "local";
             /** Format: double */
             lagSeconds: number;
             lastIp: string;

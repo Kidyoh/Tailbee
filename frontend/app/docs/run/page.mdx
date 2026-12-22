@@ -1,0 +1,56 @@
+export const metadata = { title: "Your own apps", description: "See any command's logs in Tailbee: tailbee run, PM2, log files and pipes.", alternates: { canonical: "/docs/run" } };
+
+# Your own apps
+
+Tailbee works without Docker. Put it in front of the command you already use:
+
+```sh
+tailbee run npm run dev
+```
+
+Your app runs exactly as before: same output, same keyboard, same exit code. Tailbee prints a link that opens the app's logs in your browser, already signed in. When the app crashes, its last lines are still there.
+
+## Any command
+
+```sh
+tailbee run python worker.py
+tailbee run --name api go run ./cmd/api
+```
+
+The name comes from your project and command (`npm run dev` in `shop` is `shop-dev`), so the next run continues the same history. `--name` sets it, and `--quiet` hides Tailbee's own lines.
+
+- Your app never waits for Tailbee. If output is faster than Tailbee can take it, lines are left out and you are told how many.
+- Output goes through Tailbee instead of straight to the terminal. Colors are kept (`FORCE_COLOR`), but a full-screen program such as `vim` or `top` won't work.
+
+## Everything on this computer
+
+```sh
+tailbee
+```
+
+Shows Docker containers, PM2 apps and your runs on one page. Keep it open, or let `tailbee run` start it in the background: that one stops by itself after an hour without use. `tailbee open` opens the page again and `tailbee stop` stops it.
+
+It only answers on `127.0.0.1`, and its data is in `~/.tailbee`.
+
+## PM2
+
+`tailbee` finds the PM2 apps of the user who runs it. Crashes, restarts and stops become events, as for containers.
+
+On a server, the hub follows them with `TAILBEE_PM2=true`. An [agent](/docs/fleet) does it by default, and doesn't need Docker then. Both look in `PM2_HOME`, or `~/.pm2` of the user they run as.
+
+PM2 apps that write to a custom `out_file` or `error_file` are not found by name: follow those as log files.
+
+## Log files
+
+```sh
+tailbee follow /var/log/nginx/*.log
+```
+
+New files that match are picked up, and rotation is handled. To collect files all the time, set `TAILBEE_FILES=/var/log/nginx/*.log` (comma-separated) on the hub or an agent.
+
+## Pipes
+
+```sh
+my-app 2>&1 | tailbee
+my-app 2>&1 | tailbee pipe --name api
+```

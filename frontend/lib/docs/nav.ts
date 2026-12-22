@@ -33,7 +33,7 @@ export const API_TAGS: { tag: string; title: string; blurb: string }[] = [
 export const DOCS: DocSection[] = [
   {
     title: "Getting started",
-    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("setup", "One-command setup"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
+    pages: [page("", "Introduction"), page("quickstart", "Quickstart"), page("run", "Your own apps"), page("setup", "One-command setup"), page("demo", "Demo mode"), page("upgrading", "Upgrading & uninstalling")],
   },
   {
     title: "Using Tailbee",

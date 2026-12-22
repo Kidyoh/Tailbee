@@ -1,7 +1,7 @@
 "use client";
 
 // Pick where Tailbee runs; get the exact commands.
-import { Boxes, Check, Container, Copy, Laptop, Layers, Server, Share2 } from "lucide-react";
+import { Boxes, Check, Container, Copy, Laptop, Layers, Server, Share2, Workflow } from "lucide-react";
 import { useState } from "react";
 import { CopyCommand } from "@/components/copy-command";
 import { COMPOSE, DOCKER_RUN, INSTALL_SH } from "@/lib/site";
@@ -19,11 +19,19 @@ const OPTIONS: Option[] = [
   },
   {
     id: "mac",
-    label: "Mac",
+    label: "Your computer",
     icon: <Laptop />,
-    blurb: "Try it on your laptop next to Docker Desktop.",
+    blurb: "Put it in front of any command, on a Mac or Linux. No Docker, no account.",
+    command: `${INSTALL_SH}\ntailbee run npm run dev`,
+    then: ["Your app runs as before; the link it prints opens its logs, signed in", "Run tailbee alone to see Docker containers and PM2 apps too"],
+  },
+  {
+    id: "pm2",
+    label: "PM2",
+    icon: <Workflow />,
+    blurb: "Already running Node apps with PM2? They are found by themselves.",
     command: `${INSTALL_SH}\ntailbee`,
-    then: ["Open http://localhost:7070 and create your admin", "No containers handy? Run TAILBEE_DEMO=1 tailbee"],
+    then: ["Every PM2 app appears by name, stdout and stderr together", "Crashes and restarts become events"],
   },
   {
     id: "docker",

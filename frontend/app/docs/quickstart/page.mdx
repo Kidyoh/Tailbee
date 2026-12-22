@@ -53,9 +53,12 @@ The [configuration builder](/docs/configuration#build-your-configuration) writes
 On Linux and macOS, the installer picks the right build, verifies its SHA-256 checksum and installs it to `/usr/local/bin` (or `~/.local/bin`):
 
 ```sh
-curl -fsSL https://tailbee.uk/install.sh | sh
-tailbee            # http://localhost:7070, data in ./data
+curl -fsSL https://raw.githubusercontent.com/kidyoh/tailbee/main/frontend/public/install.sh | sh
+tailbee                    # opens signed in: Docker, PM2 and your apps' logs
+tailbee run npm run dev    # or put it in front of any command
 ```
+
+On your own computer there is nothing to set up or claim: see [Your own apps](/docs/run). On a server, use `sudo tailbee setup` for the domain, HTTPS and service.
 
 `TAILBEE_VERSION` pins a version and `TAILBEE_INSTALL_DIR` changes where the binary goes. The binary needs access to the Docker socket, so run it as a user in the `docker` group.
 

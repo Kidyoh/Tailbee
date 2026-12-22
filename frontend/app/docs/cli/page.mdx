@@ -6,7 +6,12 @@ The `tailbee` binary is the server and a few maintenance commands. In the image 
 
 | Command | Does |
 | --- | --- |
-| `tailbee` or `tailbee serve` | runs the server (configured by `TAILBEE_*` variables and `config.yaml`) |
+| `tailbee` | in a terminal, opens Tailbee on your computer: Docker, PM2 and your apps' logs, already signed in ([your own apps](/docs/run)) |
+| `tailbee run COMMAND` | runs a command and collects its output |
+| `tailbee follow FILES` | follows log files, by path or glob |
+| `my-app \| tailbee` | collects anything piped in (`tailbee pipe --name api` to name it) |
+| `tailbee open`, `tailbee stop` | opens the page again; stops the background hub |
+| `tailbee serve` | runs the server (configured by `TAILBEE_*` variables and `config.yaml`) |
 | `tailbee reset-password USER` | sets a new random password for `USER`, printed once |
 | `tailbee healthcheck` | exits 0 when the local server is healthy (used by the image's health check) |
 | `tailbee version` | prints the version |
