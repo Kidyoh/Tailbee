@@ -8,7 +8,9 @@ ARG NODE_IMAGE=node:22-alpine
 ARG GO_IMAGE=golang:1.26-alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12
 
-FROM ${NODE_IMAGE} AS web
+# Both build stages run on the builder's own CPU: the UI is the same everywhere and Go
+# cross-compiles, so no other architecture has to be emulated.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -16,14 +18,15 @@ COPY web/ ./
 COPY api/ /src/api/
 RUN mkdir -p /src/internal/web/dist && npx tsc -b && npx vite build
 
-FROM ${GO_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/internal/web/dist ./internal/web/dist
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/tailbee ./cmd/hub \
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/tailbee ./cmd/hub \
  && mkdir -p /out/data
 
 FROM ${RUNTIME_IMAGE}

@@ -121,7 +121,7 @@ function HostRow({ host: h, canEdit }: { host: AgentHost; canEdit: boolean }) {
           <button className="font-medium hover:underline" onClick={() => void navigate({ to: "/explore", search: { q: `host:${h.name}` } })} title="Search this host's logs">
             {h.name}
           </button>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">{h.kind === "kubernetes" ? "Kubernetes" : "Docker"}</span>
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">{h.kind === "kubernetes" ? "Kubernetes" : h.kind === "local" ? "This computer" : "Docker"}</span>
           {lagging && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-medium text-warn">behind by {Math.round(h.lagSeconds)} s</span>}
         </div>
         <div className="truncate text-xs text-fg-subtle">

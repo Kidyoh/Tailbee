@@ -1457,7 +1457,8 @@
           "kind": {
             "enum": [
               "docker",
-              "kubernetes"
+              "kubernetes",
+              "local"
             ],
             "type": "string"
           },

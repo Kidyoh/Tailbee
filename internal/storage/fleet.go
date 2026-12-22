@@ -7,7 +7,7 @@ type Agent struct {
 	ID         int64     `json:"id"`
 	Name       string    `json:"name" doc:"Host name, as shown on containers"`
 	MachineID  string    `json:"machineId" doc:"Stable identity of the host (Docker engine ID, or cluster and node for Kubernetes)"`
-	Kind       string    `json:"kind" enum:"docker,kubernetes"`
+	Kind       string    `json:"kind" enum:"docker,kubernetes,local"`
 	Version    string    `json:"version"`
 	OS         string    `json:"os"`
 	SecretHash []byte    `json:"-"`

@@ -121,7 +121,7 @@ func JoinCommandsFor(hub, token, image, fingerprint, pin string) JoinCommands {
   -e TAILBEE_HUB=%s \
   -e TAILBEE_JOIN_TOKEN=%s%s \
   %s agent`, hub, token, envInsecure, image),
-		Binary:     fmt.Sprintf("curl -fsSL https://tailbee.uk/install.sh | sh\nsudo tailbee agent install --hub %s --token %s%s", hub, token, insecure),
+		Binary:     fmt.Sprintf("curl -fsSL https://raw.githubusercontent.com/kidyoh/tailbee/main/frontend/public/install.sh | sh\nsudo tailbee agent install --hub %s --token %s%s", hub, token, insecure),
 		Kubernetes: kubectlCommand(hub, token, fingerprint),
 		OneLine:    fetch + " | sudo sh",
 		SSH:        sshCommand(hub, token, pin, fetch),

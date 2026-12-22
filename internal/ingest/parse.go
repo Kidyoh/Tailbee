@@ -221,6 +221,9 @@ func DetectLevel(plain string) model.Level {
 	if strings.HasPrefix(s, "panic:") || strings.HasPrefix(s, "fatal error:") {
 		return model.LevelFatal
 	}
+	if l := crashLevel(plain); l != model.LevelUnknown {
+		return l
+	}
 	// klog: Lmmdd hh:mm:ss.uuuuuu
 	if len(s) > 6 && strings.ContainsRune("IWEF", rune(s[0])) && isDigits(s[1:5]) && s[5] == ' ' {
 		switch s[0] {
@@ -272,6 +275,27 @@ func DetectLevel(plain string) model.Level {
 				return l
 			}
 		}
+	}
+	return model.LevelUnknown
+}
+
+// uncaught matches an exception printed on its own: "TypeError: x is undefined",
+// "Uncaught Error [ERR_X]: ...", "java.lang.IllegalStateException", "ValueError: ...".
+var uncaught = regexp.MustCompile(`^(?:Uncaught |Unhandled |Caused by: )*(?:[A-Za-z_][\w$]*(?:\.|::))*[A-Z]\w*(?:Error|Exception)(?::| \[[A-Z_]+\]|$)`)
+
+// crashLevel recognises what language runtimes print when a program fails without logging
+// it: such output has no level word, yet it is the line people look for.
+func crashLevel(s string) model.Level {
+	switch {
+	case strings.HasPrefix(s, "thread '") && strings.Contains(s, " panicked at"): // Rust
+		return model.LevelFatal
+	case strings.HasPrefix(s, "Traceback (most recent call last)"), strings.HasPrefix(s, "Exception in thread "),
+		strings.HasPrefix(s, "UnhandledPromiseRejection"), strings.HasPrefix(s, "npm error "), strings.HasPrefix(s, "npm ERR!"):
+		return model.LevelError
+	case strings.HasSuffix(s, "Error)") && strings.Contains(s, ":in "): // Ruby
+		return model.LevelError
+	case (strings.Contains(s, "Error") || strings.Contains(s, "Exception")) && uncaught.MatchString(s):
+		return model.LevelError
 	}
 	return model.LevelUnknown
 }

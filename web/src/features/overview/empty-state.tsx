@@ -56,6 +56,8 @@ export function EmptyState() {
             and restart:
           </p>
           <CommandBlock command={RUN_WITH_SOCKET} />
+          <p className="mt-4 text-sm text-fg-muted">No Docker? Put Tailbee in front of any command, or follow PM2 apps and log files, on this machine:</p>
+          <CommandBlock command={"tailbee run npm run dev\ntailbee follow 'logs/*.log'"} />
           {docker?.error && <p className="mt-2 font-mono text-2xs text-fg-subtle">Last error: {docker.error}</p>}
         </>
       ) : (

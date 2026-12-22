@@ -28,6 +28,7 @@ import (
 	"github.com/kidyoh/tailbee/internal/config"
 	"github.com/kidyoh/tailbee/internal/demo"
 	"github.com/kidyoh/tailbee/internal/docker"
+	"github.com/kidyoh/tailbee/internal/files"
 	"github.com/kidyoh/tailbee/internal/fleet"
 	"github.com/kidyoh/tailbee/internal/ingest"
 	"github.com/kidyoh/tailbee/internal/metrics"
@@ -58,8 +59,21 @@ func main() {
 	}
 	var err error
 	switch cmd {
-	case "", "serve":
-		err = serve()
+	case "status", "doctor", "hosts", "reset-password":
+		useLocalHub()
+		if cmd != "doctor" && !configured() {
+			if _, err := os.Stat(filepath.Join("data", "meta.db")); err != nil {
+				// Don't leave an empty database in whatever folder this is.
+				fmt.Fprintln(os.Stderr, "Tailbee isn't set up on this machine yet.\n\n  on your computer:  tailbee\n  on a server:       sudo tailbee setup")
+				os.Exit(1)
+			}
+		}
+	}
+	switch cmd {
+	case "":
+		err = plain()
+	case "serve":
+		err = serve(nil)
 	case "openapi":
 		err = printOpenAPI()
 	case "healthcheck":
@@ -82,15 +96,52 @@ func main() {
 		err = runHosts(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version)
+	case "run":
+		err = runRun(os.Args[2:])
+	case "pipe":
+		err = runPipe(os.Args[2:])
+	case "follow":
+		err = runFollow(os.Args[2:])
+	case "open":
+		err = runOpen()
+	case "stop":
+		err = runStop()
+	case "local-hub": // started by tailbee run
+		if err = serve(&localHub{background: true}); errors.Is(err, errAlreadyRunning) {
+			err = nil
+		}
 	case "help", "--help", "-h":
-		fmt.Println("usage: tailbee [serve|setup|agent|hosts token|status|doctor|openapi|healthcheck|reset-password USER|version]\n\n  serve     run the hub (default)\n  setup     set Tailbee up on this machine: account, domain, HTTPS, DNS, service\n  agent     ship this host's container logs to a hub (tailbee agent -h; tailbee agent install)\n  hosts     create a join token for a new host (tailbee hosts token -h)\n  status    is it running, its address, certificate, storage and hosts\n  doctor    check DNS, ports, certificate, Docker access and disk, with fixes\n\nConfiguration is read from TAILBEE_* environment variables and an optional config.yaml.\n\nreset-password sets a new random password for USER (printed once) and signs them out;\nit also re-enables the account and makes it an admin. Run it inside the container:\n  docker exec tailbee /tailbee reset-password admin")
+		fmt.Print(usage)
 	default:
-		err = fmt.Errorf("unknown command %q", cmd)
+		err = unknownCommand(cmd)
+	}
+	var code exitCode
+	if errors.As(err, &code) {
+		os.Exit(int(code))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tailbee:", err)
 		os.Exit(1)
 	}
+}
+
+// plain is `tailbee` without a command: Tailbee on your own computer when a person types it
+// in a terminal, a server everywhere else (Docker, systemd, a process manager).
+func plain() error {
+	piped := false
+	if fi, err := os.Stdin.Stat(); err == nil {
+		piped = fi.Mode()&os.ModeNamedPipe != 0
+	}
+	_, existing := os.Stat(filepath.Join("data", "meta.db")) // a hub that was run here before
+	switch {
+	case configured(), existing == nil:
+		return serve(nil)
+	case piped && (isTerminal(os.Stdout) || isTerminal(os.Stderr)):
+		return runPipe(nil)
+	case isTerminal(os.Stdin) && isTerminal(os.Stdout):
+		return runLocal()
+	}
+	return serve(nil)
 }
 
 // loadEnvFile sets KEY=VALUE pairs from path that are not already in the environment.
@@ -234,19 +285,43 @@ func retentionPolicy(cfg config.Config) storage.RetentionPolicy {
 	return p
 }
 
-func serve() error {
-	cfg, err := config.Load(os.Getenv)
+// serve runs the hub; local is set for the one on someone's own computer.
+func serve(local *localHub) error {
+	var cfg config.Config
+	var err error
+	if local != nil {
+		cfg, err = local.prepare()
+		if local.unlock != nil {
+			defer local.unlock()
+		}
+	} else {
+		cfg, err = config.Load(os.Getenv)
+	}
 	if err != nil {
 		return err
 	}
 	log := newLogger(cfg)
+	if local != nil && !local.background {
+		// The terminal gets a short banner instead; details go to a file.
+		f, err := os.OpenFile(filepath.Join(localHome(), "hub.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		log = slog.New(slog.NewTextHandler(f, nil))
+	}
 	slog.SetDefault(log)
 	started := time.Now()
 
 	// Bind first so a port conflict fails fast, before any background work starts.
-	ln, err := net.Listen("tcp", cfg.Addr)
+	var ln net.Listener
+	if local != nil {
+		ln, err = local.listen()
+	} else {
+		ln, err = net.Listen("tcp", cfg.Addr)
+	}
 	if err != nil {
-		return err
+		return portHelp(cfg.Addr, err)
 	}
 	// HTTPS on its own (automatic certificates, files or self-signed).
 	tlsOpts := certs.Options{Domain: cfg.TLS.Domain, Email: cfg.TLS.Email, CertFile: cfg.TLS.CertFile, KeyFile: cfg.TLS.KeyFile,
@@ -419,6 +494,21 @@ func serve() error {
 		go vc.Run(ctx)
 	}
 
+	// Log files and PM2 apps on this machine.
+	var fileSrc *files.Collector
+	pm2Home := ""
+	if cfg.PM2 {
+		pm2Home = files.DefaultPM2Home()
+	}
+	filesDone := make(chan struct{})
+	if len(cfg.Files) > 0 || pm2Home != "" {
+		fileSrc = &files.Collector{Globs: cfg.Files, PM2Home: pm2Home, Host: localName(), StateDir: cfg.DataDir, Log: log,
+			Sink: &docker.LocalSink{Registry: reg, Store: store, Pipe: pipe, Events: engine}}
+		go func() { fileSrc.Run(ctx); close(filesDone) }()
+	} else {
+		close(filesDone)
+	}
+
 	dm := demo.New(demo.Options{Period: time.Duration(cfg.Demo.Period), Backfill: time.Duration(cfg.Demo.Backfill)}, reg, store, pipe, log)
 	dm.SetEventRecorder(engine)
 	dm.SetUsageRecorder(usage)
@@ -431,9 +521,45 @@ func serve() error {
 
 	go maintenance(ctx, store, deps.Retention, log)
 
+	handler := server.New(deps)
+	if local != nil {
+		local.auth, local.stop = authSvc, stop
+		handler = local.handler(handler)
+		fleetHub.Local = func(req fleet.LocalRequest) (fleet.LocalResponse, error) {
+			resp := fleet.LocalResponse{Version: version, PID: os.Getpid(), Background: local.background, DataDir: cfg.DataDir, Docker: "off"}
+			if deps.DockerStatus != nil {
+				st := deps.DockerStatus()
+				if resp.Docker = st.Error; !st.Connected && resp.Docker == "" {
+					resp.Docker = "connecting"
+				}
+				resp.Containers = st.Readers
+			}
+			if fileSrc != nil {
+				resp.Apps, _ = fileSrc.Counts()
+			}
+			switch req.Action {
+			case "status":
+			case "link":
+				resp.Code = authSvc.NewLinkCode()
+			case "stop":
+				time.AfterFunc(100*time.Millisecond, stop) // after this answer is out
+			default:
+				return resp, fmt.Errorf("unknown action %q", req.Action)
+			}
+			return resp, nil
+		}
+		if err := fleet.ProvisionLocal(ctx, store, localFile(), publicURL, localName(), version); err != nil {
+			ln.Close()
+			stopPipe()
+			return err
+		}
+		if local.background {
+			go local.watchIdle(ctx)
+		}
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
@@ -464,6 +590,16 @@ func serve() error {
 		}
 	}()
 
+	if local != nil && !local.background {
+		// A moment for Docker and PM2 to be found, so the banner can say what is there.
+		for i := 0; i < 15 && deps.DockerStatus != nil && !deps.DockerStatus().Connected && deps.DockerStatus().Error == ""; i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
+		st, _ := fleetHub.Local(fleet.LocalRequest{Action: "status"})
+		local.banner(publicURL, st)
+	}
+
 	select {
 	case <-ctx.Done():
 	case err := <-serveErr:
@@ -483,6 +619,7 @@ func serve() error {
 	if watcherDone != nil {
 		<-watcherDone
 	}
+	<-filesDone
 	stopPipe()
 	<-pipeDone
 	return nil

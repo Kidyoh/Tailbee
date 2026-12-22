@@ -42,3 +42,7 @@ auth:
 # Encrypts alert channel credentials at rest. Leave empty to generate data_dir/secret.key;
 # set it (or TAILBEE_SECRET_KEY) to keep the key out of the data volume.
 secret_key: ""
+
+# Logs outside Docker, on the hub's own machine.
+# files: ["/var/log/nginx/*.log"]   # paths or globs (TAILBEE_FILES, comma-separated)
+# pm2: true                         # this user's PM2 apps (TAILBEE_PM2)

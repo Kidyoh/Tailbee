@@ -12,7 +12,27 @@ and memory, and multi-host: other servers, Kubernetes clusters and Vercel projec
 
 **Try it first:** [the live demo](https://tailbee-demo.onrender.com) runs in your browser, nothing to install.
 
-## Quick start
+## Your own app, in one minute
+
+No Docker, account or configuration needed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kidyoh/tailbee/main/frontend/public/install.sh | sh
+tailbee run npm run dev          # any command: python app.py, go run ., cargo run…
+```
+
+Your app runs exactly as before. Tailbee prints a link that opens its logs, already signed in:
+live, searchable, grouped into patterns, and still there after a crash.
+
+| | |
+| --- | --- |
+| `tailbee` | everything on this computer: Docker containers, PM2 apps, your runs |
+| `tailbee follow 'logs/*.log'` | log files, through rotation |
+| `my-app 2>&1 \| tailbee` | anything you can pipe |
+
+It listens on 127.0.0.1 only, and keeps its data in `~/.tailbee`.
+
+## On a server
 
 On a Linux server or a Mac, one command installs it and a short guided setup creates your
 admin account, points your domain, gets HTTPS and runs Tailbee as a service:
@@ -60,7 +80,7 @@ Downloads for Linux, macOS and Windows are on the
 
 ```sh
 make build            # builds the UI and bin/tailbee (needs Go 1.26+ and Node 22+)
-./bin/tailbee          # http://localhost:7070, data in ./data
+./bin/tailbee serve    # http://localhost:7070, data in ./data
 TAILBEE_DEMO=1 ./bin/tailbee
 ```
 

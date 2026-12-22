@@ -82,6 +82,8 @@ type Hub struct {
 	Updates bool
 	// Usage receives agents' resource samples (the hub's stats.Store); nil drops them.
 	Usage UsageRecorder
+	// Local answers the owner of the computer a local hub runs on; nil for other hubs.
+	Local func(LocalRequest) (LocalResponse, error)
 
 	mu      sync.Mutex
 	agents  map[int64]*live
@@ -176,7 +178,7 @@ func (h *Hub) Hosts(ctx context.Context) ([]Host, error) {
 		switch {
 		case a.Revoked:
 			host.Status = "revoked"
-		case now.Sub(host.LastSeen) < OfflineAfter:
+		case host.Kind == KindLocal, now.Sub(host.LastSeen) < OfflineAfter: // local: this very computer
 			host.Status = "online"
 		default:
 			host.Status = "offline"
@@ -236,6 +238,7 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET "+basePath+"kubernetes.yaml", h.kubernetesManifest)
 	mux.HandleFunc("GET "+basePath+"install.sh", h.Join)
 	mux.HandleFunc("GET "+basePath+"download", h.download)
+	mux.HandleFunc("POST "+basePath+"local", h.authed(h.localHandler))
 	return mux
 }
 

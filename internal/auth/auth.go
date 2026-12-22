@@ -131,8 +131,9 @@ type Service struct {
 	trusted []netip.Prefix
 
 	mu         sync.Mutex
-	setupToken string     // non-empty while local mode has no users
-	setupMu    sync.Mutex // serializes Setup so the code is used exactly once
+	setupToken string               // non-empty while local mode has no users
+	setupMu    sync.Mutex           // serializes Setup so the code is used exactly once
+	links      map[string]time.Time // hashed one-time sign-in codes → expiry
 }
 
 // New creates the service.
